@@ -1,6 +1,6 @@
 // SEC sources: the quarterly Form 13F data sets, the ticker file and issuer SIC codes.
 // Every request carries SEC_USER_AGENT (SEC asks for a name and an email) and waits between calls.
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
@@ -21,7 +21,10 @@ async function secFetch(url) {
     const wait = last + 150 - Date.now();
     if (wait > 0) await sleep(wait);
     last = Date.now();
-    const response = await fetch(url, { headers: { 'User-Agent': userAgent(), 'Accept-Encoding': 'gzip, deflate' } });
+    // A dropped connection is retried like a 5xx: one network blip used to end the whole build.
+    let response;
+    try { response = await fetch(url, { headers: { 'User-Agent': userAgent(), 'Accept-Encoding': 'gzip, deflate' } }); }
+    catch (error) { if (attempt >= 4) throw error; await sleep(2000 * 2 ** attempt); continue; }
     if (response.ok || response.status === 404) return response;
     if (attempt >= 4) throw new Error(`SEC ${response.status} for ${url}`);
     await sleep(2000 * 2 ** attempt);
@@ -58,21 +61,46 @@ function dataSetFolder(target) {
 }
 
 /** Downloads and unzips one data set into dir/<name>/ unless it is already there; returns its folder. */
-export async function fetchDataSet(set, dir) {
+export async function fetchDataSet(set, dir, retried = false) {
   const target = path.join(dir, set.file.replace(/\.zip$/, ''));
   const found = dataSetFolder(target);
   if (found) return found;
   mkdirSync(dir, { recursive: true });
   const zip = path.join(dir, set.file);
   if (!existsSync(zip)) {
-    const response = await secFetch(set.url);
-    if (!response.ok) throw new Error(`SEC ${response.status} for ${set.url}`);
-    writeFileSync(zip, Buffer.from(await response.arrayBuffer()));
+    // SEC lists the file, so a 404 here is SEC's file servers having a bad moment (one killed the 2026-10-22
+    // run): ask again a few times before failing the build. The zip is written whole or not at all.
+    // A download cut off midway is asked again too.
+    let body = null, problem = '';
+    for (let attempt = 0; attempt < 5 && !body; attempt++) {
+      if (attempt) await sleep(15000 * attempt);
+      try {
+        const response = await secFetch(set.url);
+        if (response.ok) body = Buffer.from(await response.arrayBuffer()); else problem = `SEC ${response.status}`;
+      } catch (error) { problem = error.message; }
+    }
+    if (!body) throw new Error(`${problem} for ${set.url}`);
+    writeFileSync(`${zip}.part`, body);
+    renameSync(`${zip}.part`, zip);
   }
-  execFileSync('unzip', ['-o', '-q', zip, '-d', target]);
+  try { execFileSync('unzip', ['-o', '-q', zip, '-d', target]); }
+  catch (error) {
+    // A damaged zip (from a cache saved mid-download) is fetched once more rather than failing every run.
+    if (retried) throw error;
+    rmSync(zip, { force: true }); rmSync(target, { recursive: true, force: true });
+    return fetchDataSet(set, dir, true);
+  }
   const folder = dataSetFolder(target);
   if (!folder) throw new Error(`No INFOTABLE.tsv in ${set.file}`);
   return folder;
+}
+
+/** Removes data set zips and folders in dir that are not among `keep` (data sets SEC no longer lists, or
+ * older than the build reads), so the cached data sets stop growing by one every quarter. */
+export function pruneDataSets(keep, dir) {
+  if (!existsSync(dir)) return;
+  const names = new Set(keep.flatMap(set => [set.file, set.file.replace(/\.zip$/, '')]));
+  for (const name of readdirSync(dir)) if (/form13f/i.test(name) && !names.has(name)) rmSync(path.join(dir, name), { recursive: true, force: true });
 }
 
 /** Calls onRow(object) for every line of a SEC tab-separated file, keyed by its header. */

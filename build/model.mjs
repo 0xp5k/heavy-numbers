@@ -83,6 +83,13 @@ export function latestQuarter(reports) {
 }
 
 /**
+ * CUSIPs with issue number 90-99 (characters seven and eight) are reserved for internal use; brokers use them
+ * for listed options (…903 a call on SPY, …953 a put). Some filers list those options as share positions with
+ * no put/call flag, which added phantom holdings such as a $1.1B "NVIDIA" call to their books.
+ */
+export const isOptionCusip = cusip => /^9\d$/.test(cusip.slice(6, 8));
+
+/**
  * Reads the information tables for the wanted accessions. Only share positions are kept (no options, no
  * principal amounts). Securities are interned: securities[i] = { cusip, name, title }.
  */
@@ -93,6 +100,7 @@ export async function readHoldings(dirs, wanted, live = []) {
     if (!wanted.has(filing.accession)) continue;
     const table = { idx: [], shares: [], value: [] };
     for (const [cusip, name, title, shares, value] of list) {
+      if (isOptionCusip(cusip)) continue;
       let i = index.get(cusip);
       if (i === undefined) { i = securities.length; index.set(cusip, i); securities.push({ cusip, name, title }); }
       table.idx.push(i); table.shares.push(shares); table.value.push(value);
@@ -103,7 +111,7 @@ export async function readHoldings(dirs, wanted, live = []) {
     await readTsv(path.join(dir, 'INFOTABLE.tsv'), row => {
       if (!wanted.has(row.ACCESSION_NUMBER) || row.SSHPRNAMTTYPE !== 'SH' || row.PUTCALL) return;
       const cusip = row.CUSIP.trim().toUpperCase();
-      if (!/^[0-9A-Z*@#]{9}$/.test(cusip) || /^0{9}$/.test(cusip)) return;
+      if (!/^[0-9A-Z*@#]{9}$/.test(cusip) || /^0{9}$/.test(cusip) || isOptionCusip(cusip)) return;
       const shares = Number(row.SSHPRNAMT), value = Number(row.VALUE);
       if (!Number.isFinite(shares) || !Number.isFinite(value) || shares < 0 || value < 0) return;
       let i = index.get(cusip);
@@ -116,6 +124,8 @@ export async function readHoldings(dirs, wanted, live = []) {
   return { securities, rows };
 }
 
+/** A line valued this many times over (or under) the median 13F price is treated as a unit error. */
+const LINE_OFF = 50;
 const median = values => {
   if (!values.length) return null;
   const sorted = Float64Array.from(values).sort(), mid = sorted.length >> 1;
@@ -156,6 +166,15 @@ export function buildBooks(quarterReports, rows) {
     if (ratios.length >= 3 && median(ratios) < 0.005) {
       book.unitFixed = true;
       for (const held of book.positions.values()) held.value *= 1000;
+    }
+    // One line far off every other filer's price: a value in pence or agorot (AstraZeneca and Teva ordinary
+    // shares valued at their London or Tel Aviv quote, 100× too high) or in thousands. Its share count agrees
+    // with the other filers, so the line is valued at the median price instead.
+    for (const [i, held] of book.positions) {
+      const p = price.get(i), n = prices.get(i)?.length ?? 0;
+      if (!p || n < 5 || !(held.shares > 0 && held.value > 0)) continue;
+      const r = held.value / held.shares / p;
+      if (r >= LINE_OFF || r <= 1 / LINE_OFF) { held.value = held.shares * p; book.linesFixed = (book.linesFixed ?? 0) + 1; }
     }
     for (const held of book.positions.values()) book.total += held.value;
   }

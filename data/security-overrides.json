@@ -1,0 +1,10 @@
+{
+  "rule": "Reviewed labels for CUSIPs that OpenFIGI no longer gives a US ticker but that funds still report in numbers. These win over security-reference.json and the OpenFIGI cache. Add one only with a reason a reader can check.",
+  "entries": {
+    "M8769Q102": { "ticker": "TEVA", "name": "TEVA PHARMACEUTICAL INDUSTRIES LTD", "kind": "stock", "reason": "Teva's ordinary shares, which most filers report in place of the old ADR (881624209); NYSE: TEVA. OpenFIGI returns nothing for this CUSIP." },
+    "881624209": { "ticker": "TEVA", "name": "TEVA PHARMACEUTICAL INDUSTRIES LTD", "kind": "adr", "reason": "Teva's former ADR CUSIP, still reported by some filers for the same NYSE: TEVA holding." },
+    "30231G102": { "ticker": "XOM", "name": "EXXON MOBIL CORP", "kind": "stock", "reason": "Exxon Mobil's CUSIP before its holding-company reorganization (now 30233Q108); some filers still report it." },
+    "438516106": { "ticker": "HON", "name": "HONEYWELL INTERNATIONAL INC", "kind": "stock", "reason": "Honeywell's CUSIP before 438516205; some filers still report it." },
+    "682680103": { "ticker": "OKE", "name": "ONEOK INC", "kind": "stock", "reason": "ONEOK's CUSIP before its reorganization (now 30609A109); some filers still report it." }
+  }
+}

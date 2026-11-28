@@ -1,7 +1,7 @@
 // Filings SEC has not put in a quarterly data set yet: every 13F-HR and 13F-HR/A in EDGAR's full indexes
 // filed after the newest data set ends, read one by one. Each parsed filing is kept in cacheDir, so a run
 // fetches only what is new since the last one.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { secText } from './sec.mjs';
@@ -98,6 +98,15 @@ export async function readLiveFilings(list, cacheDir, log = console.log) {
       log(`  live filing ${row.accession} left out: ${error.message.slice(0, 120)}`);
     }
   }
-  log(`live filings: ${out.length} (${fetched} fetched, ${failed} left out)`);
+  // Filings a data set now holds are read from it, so their cached copies go once they are over 150 days old
+  // (the cache would otherwise grow by a quarter's filings every quarter). The age guard keeps the cache whole
+  // when one day's EDGAR index comes back short.
+  const listed = new Set(list.map(row => `${row.accession}.json.gz`)), cutoff = Date.now() - 150 * 864e5;
+  let pruned = 0;
+  for (const name of readdirSync(cacheDir)) {
+    const file = path.join(cacheDir, name);
+    if (name.endsWith('.json.gz') && !listed.has(name) && statSync(file).mtimeMs < cutoff) { rmSync(file, { force: true }); pruned++; }
+  }
+  log(`live filings: ${out.length} (${fetched} fetched, ${failed} left out${pruned ? `, ${pruned} old cached copies removed` : ''})`);
   return out;
 }

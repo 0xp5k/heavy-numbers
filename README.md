@@ -17,15 +17,15 @@ SEC_USER_AGENT="Your Name you@example.com" npm run build   # writes out/
 npx serve out
 ```
 
-SEC asks every automated client to identify itself with a name and contact email. The build needs Node 22 or newer, `unzip`, about 3 GB of disk and 8 GB of memory, and no npm packages. Options: `--out <dir>`, `--cache <dir>` (downloads, default `.cache`), `--sets <n>` (data sets to read, default 6), `--no-live` (skip filings made since the newest data set).
+SEC asks every automated client to identify itself with a name and contact email. The build needs Node 22 or newer, `unzip`, about 3 GB of disk and 8 GB of memory, and no npm packages. Options: `--out <dir>`, `--cache <dir>` (downloads, default `.cache`), `--sets <n>` (data sets to read, default 10), `--no-live` (skip filings made since the newest data set).
 
 ## How it works
 
-1. `build/sec.mjs` downloads SEC's six newest [quarterly 13F data sets](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets), about 100 MB zipped each.
+1. `build/sec.mjs` downloads SEC's ten newest [quarterly 13F data sets](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets), about 100 MB zipped each.
 2. `build/live.mjs` reads every 13F filed on EDGAR since the newest data set closed, so new filings appear the day after they're made. Parsed filings are cached between runs.
-3. `build/model.mjs` builds each filer's report for a quarter (latest original or restatement, plus later new-holdings amendments), fixes filings made in thousands of dollars, pairs positions across quarters and detects stock splits.
-4. `build/build.mjs` picks the newest quarter with at least 1,000 filers. While that quarter is still being filed, a filer that hasn't filed it yet shows its report for the quarter before, and Discover reads only the funds that have. It labels securities from `data/security-reference.json` plus [OpenFIGI](https://www.openfigi.com/) for new CUSIPs, merges filers that moved to a new CIK (`data/manager-continuity.json`), gets sectors from SEC industry codes (`build/sectors.mjs`), and keeps four quarters of history.
-5. `build/render.mjs` writes about 16,000 pages (about 550 MB, inside GitHub Pages' 1 GB limit) using `site/`.
+3. `build/model.mjs` builds each filer's report for a quarter (latest original or restatement, plus later new-holdings amendments), fixes filings made in thousands of dollars and single lines valued 50 times off every other filer's price (pence, agorot), drops options filed as share positions, pairs positions across quarters and detects stock splits.
+4. `build/build.mjs` picks the newest quarter with at least 1,000 filers. While that quarter is still being filed, a filer that hasn't filed it yet shows its report for the quarter before, and Discover reads only the funds that have. It labels securities from `data/security-reference.json` plus [OpenFIGI](https://www.openfigi.com/) for new CUSIPs (with reviewed fixes in `data/security-overrides.json`), merges filers that moved to a new CIK (`data/manager-continuity.json`), gets sectors from SEC industry codes (`build/sectors.mjs`), and keeps four quarters of history.
+5. `build/render.mjs` writes about 16,000 pages (about 700 MB, inside GitHub Pages' 1 GB limit) using `site/`.
 
 ## Run your own copy
 
