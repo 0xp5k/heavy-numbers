@@ -12,7 +12,8 @@ const SITE = (process.env.SITE_URL || 'https://heavynumbers.com').replace(/\/$/,
 const BASE = (process.env.BASE_PATH || '').replace(/\/$/, '');
 /** Root-relative links and assets in a page, moved under BASE. Canonical URLs already carry it through SITE. */
 const based = html => BASE ? html.replace(/(href|src|content)="\/(?!\/)/g, `$1="${BASE}/`).replace(/url=\/(?!\/)/g, `url=${BASE}/`) : html;
-const REPO = 'https://github.com/p11y/heavy-numbers';
+// The repository this build runs in, so the source links follow it when the account or repository is renamed.
+const REPO = `https://github.com/${process.env.GITHUB_REPOSITORY || 'p11y/heavy-numbers'}`;
 // The chart's colors: site.css's --ink, --text-primary, --text-body, --text-tertiary and --data-1.
 const COLORS = { ink: [17, 17, 17], textPrimary: [243, 240, 233], textBody: [217, 213, 207], textTertiary: [140, 137, 130], data1: [217, 213, 207] };
 const rgba = (token, alpha = 1) => `rgba(${COLORS[token].join(', ')}, ${alpha})`;
@@ -359,6 +360,7 @@ function layout({ title, description, path: pagePath, current, body }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(description)}"><link rel="canonical" href="${SITE}${pagePath}">
 <meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/icon-512.png"><meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/assets/site.css"><meta name="hn-base" content="/"><script src="/assets/search.js" defer></script><script src="/assets/price.js" defer></script><script src="/assets/holdings.js" defer></script><script src="/assets/sort.js" defer></script><noscript><style>.hn-x{display:table-row}.hn-more{display:none}</style></noscript></head>
 <body><div class="hf-app"><header class="hf-header"><a href="/" class="hf-brand" aria-label="Heavy Numbers home"><img class="hf-brand-lockup" src="/brand/heavy-numbers-lockup-light.svg" alt="Heavy Numbers" width="547" height="100"></a>
 <div class="hs-search"><input type="search" placeholder="Search funds and stocks" aria-label="Search funds and stocks" autocomplete="off"><div class="hs-results" role="listbox" hidden></div></div>
