@@ -9,22 +9,23 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { listDataSets, fetchDataSet, fetchTickers, fillSic, readJson } from './sec.mjs';
+import { listDataSets, fetchDataSet, pruneDataSets, fetchTickers, fillSic, readJson } from './sec.mjs';
 import { listLiveFilings, readLiveFilings } from './live.mjs';
 import { readFilings, selectReports, latestQuarter, priorQuarter, readHoldings, buildBooks, pairPositions, detectSplits, changeOf, holdingsReturn, CONCENTRATED, BIG_BET } from './model.mjs';
 import { stockBenchmarks, fundSkill, shrinkSkill, SKILL } from './skill.mjs';
 import { selectReferenceEntry } from './reference.mjs';
 import { stockSector, SECTORS } from './sectors.mjs';
+import { placeText } from './places.mjs';
+import { displayName as titleCase } from './names.mjs';
 import { renderSite } from './render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'out' }, cache: { type: 'string', default: '.cache' }, sets: { type: 'string', default: '10' }, live: { type: 'boolean', default: true } }, allowNegative: true });
-const SMALL = new Set(['of', 'and', 'the', 'for', 'in', 'on', 'at', 'de', 'du', 'la', 'le', 'by']);
-const KEEP = /^(LLC|LP|L\.P\.|LLP|PLC|NV|N\.V\.|SA|S\.A\.|AG|SE|ETF|REIT|USA|US|II|III|IV|AB|ASA|ADR|AI|NYSE|SPDR|IBM|AT&T|UBS|BNY)$/i;
 const log = (...parts) => console.log(new Date().toISOString().slice(11, 19), ...parts);
 
 // 1. Filings: the data sets, then anything filed since the newest one ends.
 const sets = (await listDataSets()).slice(0, Number(args.sets));
+pruneDataSets(sets, path.join(args.cache, 'sec'));
 const dirs = [];
 for (const set of sets) { log('data set', set.file); dirs.push(await fetchDataSet(set, path.join(args.cache, 'sec'))); }
 const filings = await readFilings(dirs);
@@ -45,18 +46,26 @@ live.length = 0;
 
 // 2. What each security is: the committed OpenFIGI reference, plus a cache for CUSIPs it lacks.
 const reference = readJson(path.join(root, '..', 'data', 'security-reference.json'), { entries: {} }).entries;
+const overrides = readJson(path.join(root, '..', 'data', 'security-overrides.json'), { entries: {} }).entries;
 const figiFile = path.join(root, '..', 'data', 'cache', 'figi.json');
 const figi = readJson(figiFile, {});
 const rowCount = new Map();
 for (const r of reportsOf(period).values()) for (const accession of r.accessions) for (const i of rows.get(accession)?.idx ?? []) rowCount.set(i, (rowCount.get(i) ?? 0) + 1);
-const unknown = securities.map((s, i) => [s.cusip, rowCount.get(i) ?? 0]).filter(([cusip, n]) => n >= 5 && !reference[cusip] && !(cusip in figi)).sort((a, b) => b[1] - a[1]).slice(0, 2500).map(([c]) => c);
+// A CUSIP OpenFIGI had no US ticker for is asked again a week later: a new CUSIP (an IPO, a reorganization
+// such as Rocket Lab's) often gets its US listing in OpenFIGI only after the first filers report it.
+const today = new Date().toISOString().slice(0, 10), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+// Only listed kinds (or unknown ones) are asked again; bonds, warrants and units rarely gain a US ticker.
+const LISTED = new Set([null, undefined, 'stock', 'adr', 'etp']);
+const stale = cusip => !figi[cusip]?.ticker && LISTED.has(figi[cusip]?.kind) && !((figi[cusip]?.checked ?? '') > weekAgo);
+const wantsLookup = cusip => reference[cusip] ? !reference[cusip].ticker && LISTED.has(reference[cusip].kind) && (!(cusip in figi) || stale(cusip)) : !(cusip in figi) || stale(cusip);
+const unknown = securities.map((s, i) => [s.cusip, rowCount.get(i) ?? 0]).filter(([cusip, n]) => n >= 5 && !overrides[cusip] && wantsLookup(cusip)).sort((a, b) => b[1] - a[1]).slice(0, 2500).map(([c]) => c);
 if (unknown.length) {
   log(`OpenFIGI: ${unknown.length} new CUSIPs`);
   await fetchFigi(unknown, figi);
   writeFileSync(figiFile, JSON.stringify(sortKeys(figi)) + '\n');
 }
 for (const s of securities) {
-  const entry = reference[s.cusip] ?? figi[s.cusip] ?? null;
+  const entry = overrides[s.cusip] ?? (reference[s.cusip]?.ticker ? reference[s.cusip] : figi[s.cusip]?.ticker ? figi[s.cusip] : reference[s.cusip] ?? figi[s.cusip]) ?? null;
   s.ticker = entry?.ticker ?? null;
   s.kind = entry?.kind ?? null;
   s.label = entry?.name ? titleCase(entry.name) : titleCase(s.name);
@@ -207,11 +216,12 @@ for (const [cik, p] of latest) {
   const { book, prev, pairs, holdings, sold, hasPrior } = compareBooks(cik, p);
   const returns = periods.slice(0, 4).map(q => quarterReturns.get(cik)?.get(q) ?? null);
   const yearReturn = returns.every(r => r != null) ? returns.reduce((n, r) => n * (1 + r), 1) - 1 : null;
-  funds.push({ cik, period: p, current: p === period, returns, yearReturn, contributors: yearReturn == null ? [] : contributorsOf(cik), pairs, predecessor: successorOf.get(`${p}|${cik}`) ?? null, name: titleCase(book.report.name), city: book.report.city, report: book.report, total: book.total, priorTotal: prev?.total ?? null, unitFixed: book.unitFixed, holdings, sold, concentrated: isConcentrated(book), hasPrior, history: periods.slice(0, 4).map((q, n) => [q, fundHistory.get(cik)?.get(q) ? { ...fundHistory.get(cik).get(q), ret: returns[n] } : null]) });
+  funds.push({ cik, period: p, current: p === period, returns, yearReturn, contributors: yearReturn == null ? [] : contributorsOf(cik), pairs, predecessor: successorOf.get(`${p}|${cik}`) ?? null, name: titleCase(book.report.name), city: placeText(book.report.city), report: book.report, total: book.total, priorTotal: prev?.total ?? null, unitFixed: book.unitFixed, holdings, sold, concentrated: isConcentrated(book), hasPrior, history: periods.slice(0, 4).map((q, n) => [q, fundHistory.get(cik)?.get(q) ? { ...fundHistory.get(cik).get(q), ret: returns[n] } : null]) });
 }
-// Addresses: a reviewed filer keeps its readable id; others go by name, with the CIK when names collide.
+// Addresses: a reviewed filer keeps its readable id; others go by the filing's own name (so an address doesn't
+// move when display names change), with the CIK when names collide.
 const bySlug = new Map();
-for (const fund of funds) { fund.slug = readable.get(fund.cik) ?? (fundSlug(fund.name) || `cik-${fund.cik}`); bySlug.set(fund.slug, (bySlug.get(fund.slug) ?? 0) + 1); }
+for (const fund of funds) { fund.slug = readable.get(fund.cik) ?? (fundSlug(fund.report.name) || `cik-${fund.cik}`); bySlug.set(fund.slug, (bySlug.get(fund.slug) ?? 0) + 1); }
 for (const fund of funds) if (bySlug.get(fund.slug) > 1 && !readable.has(fund.cik)) fund.slug = `${fund.slug}-${Number(fund.cik)}`;
 funds.sort((a, b) => b.total - a.total);
 const current = funds.filter(f => f.current);
@@ -269,6 +279,25 @@ for (const stock of stocks.values()) {
   const other = byTicker.get(t);
   if (!other || stock.holders.length > other.holders.length) byTicker.set(t, stock);
 }
+// Filers still reporting a ticker's other CUSIP (the one before a reorganization, or the ADR beside the
+// ordinary shares) are listed on its page too, once per filer.
+for (const stock of stocks.values()) {
+  const main = stock.security.ticker ? byTicker.get(stock.security.ticker) : null;
+  if (!main || main === stock) continue;
+  const mine = new Map(main.holders.map(h => [h.fund, h]));
+  for (const h of stock.holders) {
+    const same = mine.get(h.fund);
+    if (same) { same.shares += h.shares; same.value += h.value; same.weight += h.weight; continue; }
+    main.holders.push(h); mine.set(h.fund, h);
+    if (h.fund.concentrated) main.concentratedHolders++;
+  }
+  main.value += stock.value; main.opened += stock.opened; main.bigBets += stock.bigBets; main.soldOut += stock.soldOut;
+  main.history = main.history.map(([q, h], n) => {
+    const other = stock.history[n][1];
+    return [q, h && other ? { holders: h.holders + other.holders, concentrated: h.concentrated + other.concentrated, value: h.value + other.value } : h ?? other];
+  });
+  main.holders.sort((a, b) => b.value - a.value);
+}
 for (const [ticker, stock] of byTicker) stock.slug = ticker.toLowerCase();
 
 // 5. Sectors, from each issuer's SEC industry code
@@ -325,13 +354,19 @@ async function fetchFigi(cusips, cache) {
     const batch = cusips.slice(k, k + size);
     let response;
     for (let attempt = 0; attempt < 6; attempt++) {
-      response = await fetch('https://api.openfigi.com/v3/mapping', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'X-OPENFIGI-APIKEY': key } : {}) }, body: JSON.stringify(batch.map(idValue => ({ idType: 'ID_CUSIP', idValue }))) });
-      if (response.status !== 429 && response.status < 500) break;
+      // OpenFIGI being unreachable leaves the new CUSIPs unlabeled for a day rather than failing the build.
+      response = await fetch('https://api.openfigi.com/v3/mapping', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'X-OPENFIGI-APIKEY': key } : {}) }, body: JSON.stringify(batch.map(idValue => ({ idType: 'ID_CUSIP', idValue }))) }).catch(error => ({ ok: false, status: error.cause?.code ?? error.message }));
+      if (response.status !== 429 && typeof response.status === 'number' && response.status < 500) break;
       await new Promise(r => setTimeout(r, 10000 * (attempt + 1)));
     }
     if (!response.ok) { log(`OpenFIGI stopped: ${response.status}`); return; }
-    const results = await response.json();
-    batch.forEach((cusip, j) => { cache[cusip] = selectReferenceEntry(results[j]?.data ?? []); });
+    const results = await response.json().catch(() => null);
+    if (!Array.isArray(results)) { log('OpenFIGI stopped: unreadable response'); return; }
+    batch.forEach((cusip, j) => {
+      const entry = selectReferenceEntry(results[j]?.data ?? []) ?? { ticker: null, name: null, kind: null };
+      // A lookup that still has no ticker is dated, so it is asked again a week later rather than every run.
+      cache[cusip] = entry.ticker ? entry : { ...entry, checked: today };
+    });
     await new Promise(r => setTimeout(r, gap));
   }
 }
@@ -341,13 +376,3 @@ function fundSlug(name) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 function sortKeys(object) { return Object.fromEntries(Object.keys(object).sort().map(k => [k, object[k]])); }
-function titleCase(name) {
-  const text = String(name ?? '').replace(/\s+/g, ' ').trim();
-  if (/[a-z]/.test(text)) return text; // already mixed case: the filer's own spelling
-  return text.split(' ').map((word, n) => {
-    if (KEEP.test(word)) return word.toUpperCase();
-    const lower = word.toLowerCase();
-    if (n && SMALL.has(lower)) return lower;
-    return lower.replace(/(^|[-/(&.'])([a-z])/g, (_, p, c) => p + c.toUpperCase());
-  }).join(' ');
-}
