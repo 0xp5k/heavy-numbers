@@ -265,15 +265,27 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     </div>` }));
 
   // Old addresses from the server-rendered site
-  for (const [from, to] of [['bets', '/#bets'], ['opened', '/#opened'], ['filings', '/'], ['following', '/'], ['coverage', '/methodology/'], ['developers', '/methodology/'], ['privacy', '/methodology/'], ['activity', '/'], ['record', '/methodology/'], ['bottlenecks', '/']]) {
+  for (const [from, to] of [['bets', '/#bets'], ['opened', '/#opened'], ['filings', '/'], ['following', '/'], ['coverage', '/methodology/'], ['developers', '/methodology/'], ['privacy', '/methodology/'], ['activity', '/'], ['record', '/methodology/'], ['bottlenecks', '/future/'], ['bottleneck', '/future/']]) {
     write(`${from}/index.html`, `<!doctype html><meta charset="utf-8"><title>Moved</title><link rel="canonical" href="${SITE}${to}"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=${to}"><a href="${to}">Moved here</a>`);
   }
-  // The AI bottleneck map: a hand-built page with its own dated data (site/bottleneck.html). Its ticker chips
-  // link to the stock pages this build made.
+  // The future page: a hand-built write-up (site/future.html) above the AI bottleneck map (site/bottleneck.html),
+  // each with its own dated data. Ticker chips link to the stock pages this build made.
   const slugs = new Set(stocks.map(s => s.slug));
+  const stockBySlug = new Map(stocks.map(s => [s.slug, s]));
   const bottleneck = readFileSync(path.join(root, '..', 'site', 'bottleneck.html'), 'utf8')
     .replace(/\/\*STOCKS:(\[.*?\])\*\/null/, (_, list) => JSON.stringify(JSON.parse(list).filter(t => slugs.has(t.toLowerCase()))));
-  write('bottleneck/index.html', layout({ title: 'AI bottleneck map', path: '/bottleneck/', current: '/bottleneck/', description: 'AI is getting cheaper while the power, chips and copper it runs on get scarcer: where the scaling trend runs short, who gets paid, and whether funds have noticed.', body: bottleneck }));
+  const tick = t => {
+    const s = stockBySlug.get(t.toLowerCase());
+    return s ? `<span class="tick"><a href="/stocks/${s.slug}/" title="${esc(s.security.label)}: ${int(s.holders.length)} 13F filers at ${esc(date(period))}">${esc(t)}<small>${int(s.holders.length)}</small></a></span>` : `<span class="tick">${esc(t)}</span>`;
+  };
+  const salp = funds.find(f => f.slug === 'situational-awareness');
+  const salpBlock = salp ? `<div class="salp"><h3 style="font-size:14px;font-weight:500;margin:26px 0 8px">The fund's latest 13F: ${esc(quarterLabel(salp.period))}</h3>
+    <p class="note" style="margin-top:0">Share positions only. 13F filings list options too, but this site leaves them out, and the letter says the fund now holds much of its book in call options. ${money(salp.total)} in ${int(salp.holdings.length)} share ${salp.holdings.length === 1 ? 'position' : 'positions'}. <a href="${fundHref(salp)}">Full holdings and changes</a>.</p>
+    <table><tbody>${salp.holdings.slice(0, 8).map(h => { const s = stockOf.get(h.i); const label = s ? s.security.label : securities[h.i]?.label ?? ''; const name = s ? `<a href="/stocks/${s.slug}/">${esc(label)}</a>` : esc(label); return `<tr><td>${name}</td><td class="n">${pct(h.weight)}</td><td class="n">${money(h.value)}</td></tr>`; }).join('')}</tbody></table></div>` : '';
+  const future = readFileSync(path.join(root, '..', 'site', 'future.html'), 'utf8')
+    .replace(/<!--TICK:([A-Z.]+)-->/g, (_, t) => tick(t))
+    .replace('<!--SALP-->', salpBlock);
+  write('future/index.html', layout({ title: 'The future of AI, and what it runs short of', path: '/future/', current: '/future/', description: 'Where AI is heading and what it will run short of, starting from Leopold Aschenbrenner\'s Q3 2026 letter: three years of progress in 2027, the sequence of bottlenecks, and the physical bottleneck map.', body: future + bottleneck }));
   write('404.html', layout({ title: 'Not found', path: '/404.html', current: '', description: 'Page not found.', body: `${head('404', 'Not found', '', 'Search for a fund or stock above, or go to <a class="hf-inline-link" href="/">Discover</a>.')}` }));
 
   // Search, sitemap, assets
@@ -282,7 +294,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     ...stocks.map(s => [s.security.label, `${BASE}/stocks/${s.slug}/`, 's', s.security.ticker, Math.round(s.value / 1e6)]),
   ];
   write('search.json', JSON.stringify(index));
-  const urls = ['/', '/funds/', '/stocks/', '/sectors/', '/rankings/', '/bottleneck/', '/methodology/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`)];
+  const urls = ['/', '/funds/', '/stocks/', '/sectors/', '/rankings/', '/future/', '/methodology/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`)];
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
   mkdirSync(path.join(out, 'assets'), { recursive: true });
@@ -352,7 +364,7 @@ function table(columns, rows, show = 0) {
   return clip ? `<div class="hn-clip">${html}<button type="button" class="hn-more">Show ${int(rows.length - show)} more</button></div>` : html;
 }
 
-const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors'], ['/rankings/', 'Rankings'], ['/bottleneck/', 'Bottlenecks'], ['/methodology/', 'How this works']];
+const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors'], ['/rankings/', 'Rankings'], ['/future/', 'Future'], ['/methodology/', 'How this works']];
 function layout({ title, description, path: pagePath, current, body }) {
   const nav = NAV.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   const full = `${title} · Heavy Numbers`;
