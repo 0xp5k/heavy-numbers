@@ -50,7 +50,8 @@ section{scroll-margin-top:20px}
 .hf-period small{max-width:none;margin-top:5px}
 .hf-tabletop{flex-wrap:wrap;gap:6px 20px}
 .hf-table{min-width:0}
-.hf-table tbody th{min-width:120px}
-.hf-table td,.hf-table th{padding-inline:8px}
 .hf-table thead th{white-space:normal;line-height:1.4;vertical-align:bottom}
+.hf-table .hn-bar,#history .hf-tabletop>span{display:none}
+.hf-table tbody th{min-width:96px}
+.hf-table td,.hf-table th{padding-inline:6px}
 }
