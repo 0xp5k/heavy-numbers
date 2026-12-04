@@ -158,9 +158,18 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     const calls = f.options.filter(o => o.kind === 'call'), puts = f.options.filter(o => o.kind === 'put');
     const sum = list => list.reduce((n, o) => n + o.value, 0);
     const parts = [calls.length && `${money(sum(calls))} under calls`, puts.length && `${money(sum(puts))} under puts`].filter(Boolean).join(' · ');
-    return `<details class="hn-fold" open><summary><h2>Options <span>${int(f.options.length)}</span></h2><span>${parts}</span></summary>${table([['Underlying stock'], ['Type'], ['Value of shares covered', 1], ['Shares covered', 1, 1]],
-      f.options.map(o => `<tr${o.i == null ? '' : tv(stockOf.get(o.i))}><th>${o.i == null ? `<span class="hf-name">${esc(o.name)}</span>` : stockCell(o.i, false)}</th><td><span class="hf-badge ${o.kind === 'call' ? 'hf-increased' : 'hf-reduced'}">${o.kind === 'call' ? 'Call' : 'Put'}</span></td><td class="hf-numeric">${money(o.value)}</td><td class="hf-numeric hf-optional">${int(o.shares)}</td></tr>`), 10)}
-      <p class="hf-caption">A 13F lists an option at the market value of the shares it covers, not at what the option cost or is worth, and gives no strike price or expiry. A call gains when the stock rises and a put when it falls. Options are not counted in the reported value, the % of fund, the changes or the returns on this page.</p></details>`;
+    // What an option line most likely is, from whether the fund also holds the shares. 13F shows long options only.
+    const held = new Map(f.holdings.map(h => [h.i, h.value]));
+    const reads = o => {
+      const shares = o.i == null ? 0 : held.get(o.i) ?? 0;
+      const [label, why] = o.kind === 'call'
+        ? (shares ? ['Bullish', `adds to ${money(shares)} of shares`] : ['Bullish', 'no shares held'])
+        : (shares ? ['Likely a hedge', `holds ${money(shares)} of shares`] : ['Bearish', 'no shares held']);
+      return `${label}<span class="hf-subtext">${why}</span>`;
+    };
+    return `<details class="hn-fold" open><summary><h2>Options <span>${int(f.options.length)}</span></h2><span>${parts}</span></summary>${table([['Underlying stock'], ['Type'], ['Value of shares covered', 1], ['Shares covered', 1, 1], ['Reads as']],
+      f.options.map(o => `<tr${o.i == null ? '' : tv(stockOf.get(o.i))}><th>${o.i == null ? `<span class="hf-name">${esc(o.name)}</span>` : stockCell(o.i, false)}</th><td><span class="hf-badge hf-muted">${o.kind === 'call' ? 'Call' : 'Put'}</span></td><td class="hf-numeric">${money(o.value)}</td><td class="hf-numeric hf-optional">${int(o.shares)}</td><td>${reads(o)}</td></tr>`), 10)}
+      <p class="hf-caption">A 13F lists an option at the market value of the shares it covers, not at what the option cost or is worth, and gives no strike price or expiry. A call gains when the stock rises and a put when it falls. “Reads as” is our guess from the filing alone: a call is a bet on a rise, a put on a stock the fund also holds is most likely protection for those shares, and a put on a stock it does not hold is a bet on a fall. A 13F does not show short positions or options a fund has sold, so a line that looks like a bet may hedge something the filing leaves out. Options are not counted in the reported value, the % of fund, the changes or the returns on this page.</p></details>`;
   };
   for (const f of funds) {
     const opened = f.holdings.filter(h => h.change === 'new').length;
