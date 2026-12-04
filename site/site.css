@@ -151,3 +151,37 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 .hf-header::after{content:'';position:absolute;left:50%;bottom:0;width:100vw;transform:translateX(-50%);border-bottom:1px solid var(--line);pointer-events:none}
 .hf-app{overflow-x:clip}
 @media(max-width:560px){.hf-pagehead{align-items:flex-start}.hf-period{text-align:left}}
+/* Audit fixes: tabular figures only in numbers, labels aligned, phone header, quieter strips and folds. */
+body{font-feature-settings:normal}
+.hf-numeric,.hf-stats strong,.hf-period,.hn-gpct,.hf-cardvalue{font-feature-settings:'tnum' 1,'lnum' 1}
+.hf-stats{align-items:start}
+.hn-fold>summary{border-bottom:0}
+.hn-fold .hf-caption{margin-bottom:24px}
+.hf-footer{border-top:0;background:linear-gradient(var(--line),var(--line)) top center/calc(100% - 64px) 1px no-repeat;gap:24px;justify-content:flex-start}
+.hf-footer>span{margin-right:auto}
+.hn-strip{height:4px}
+.hn-seg0{background:var(--text-tertiary)}
+@media(min-width:561px){.hf-tabletop>span{max-width:60ch;text-align:right}}
+@media(max-width:900px){.hf-header{height:auto}.hf-footer{background-size:calc(100% - 40px) 1px}}
+@media(max-width:560px){.hn-fold>summary{flex-wrap:wrap;gap:4px 12px}.hn-fold>summary h2{white-space:nowrap}.hf-table .hf-badge{white-space:normal}.hf-table tbody th{min-width:0}.hf-table .hf-subtext,.hf-table td small{display:none}#history .hf-table :is(th,td):is(:nth-child(3),:nth-child(4)){display:none}}
+/* Popular funds: a row of cards, one figure each. */
+.hf-featured{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0 8px}
+.hf-fundcard{display:block;border:1px solid var(--line);border-radius:16px;padding:20px 22px;background:var(--paper)}
+.hf-fundcard:hover{background:var(--surface);border-color:var(--line-strong)}
+.hf-cardtop{font-size:13px;color:var(--text-tertiary);margin-bottom:6px}
+.hf-cardtop>span:first-child{font-weight:600;color:var(--text-secondary)}
+.hf-cardtop>span:last-child{font-size:13px;color:var(--text-tertiary)}
+.hf-fundcard h2{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);min-height:0}
+.hf-cardvalue{font:800 32px/1 var(--font);letter-spacing:-.03em;color:var(--ink);margin:16px 0;display:block}
+.hf-cardvalue>span{display:block;font:400 13px var(--font);letter-spacing:0;color:var(--text-tertiary);margin-top:8px}
+.hf-cardbottom{border-top:1px solid var(--line-subtle);padding-top:12px;font-size:13px;color:var(--text-tertiary)}
+.hf-cardbottom strong{font-weight:800;color:var(--ink);flex:1}
+.hf-cardbottom>span:last-child{font:600 13px var(--font);color:var(--text-secondary)}
+@media(max-width:900px){.hf-featured{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.hf-featured{grid-template-columns:1fr;gap:10px}.hf-fundcard{display:block;padding:16px 18px}.hf-cardvalue{font-size:26px;margin:10px 0}.hf-cardbottom{display:flex;max-width:none}}
+/* Leopold: the quarter in brief, as a short readable list. */
+.hn-brief{margin:8px 0 0;padding:0;list-style:none;max-width:760px}
+.hn-brief li{font-size:17px;line-height:1.6;color:var(--text-body);padding:12px 0;border-bottom:1px solid var(--line-subtle)}
+.hn-brief li:last-child{border-bottom:0}
+@media(max-width:1050px){.hf-cardbottom>span:first-child{display:inline}}
+@media(max-width:760px){.hf-fundcard{display:block}.hf-cardvalue{text-align:left;margin:12px 0}.hf-cardvalue>span{margin-top:6px;font-size:13px}.hf-cardbottom{display:flex;gap:10px;max-width:none;border-top:1px solid var(--line-subtle);padding-top:10px}}
