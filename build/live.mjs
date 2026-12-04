@@ -18,8 +18,8 @@ const number = (value, what) => {
 
 /**
  * One 13F filing's full text (the .txt EDGAR keeps per accession): its cover and its share positions, as
- * [cusip, issuer, title, shares, value in dollars]. Options, principal amounts and rows without a CUSIP are
- * left out. Throws when the document is not the filing the index named.
+ * [cusip, issuer, title, shares, value in dollars], and its options with 'call' or 'put' added. Principal amounts
+ * and rows without a CUSIP are left out. Throws when the document is not the filing the index named.
  */
 export function parseFiling(raw, row) {
   const header = raw.match(/<SEC-HEADER[^>]*>([\s\S]*?)<\/SEC-HEADER>/i)?.[1];
@@ -28,10 +28,17 @@ export function parseFiling(raw, row) {
   if (!/^\d{4}-(03-31|06-30|09-30|12-31)$/.test(period) || period > row.filedAt) throw new Error(`Invalid reporting quarter ${period}`);
   if (!/<(?:[\w-]+:)?infoTable[\s>]/i.test(raw) && !/<(?:[\w-]+:)?tableEntryTotal>\s*0\s*</i.test(raw)) throw new Error('No 13F information table');
   const scale = row.filedAt < '2023-01-03' ? 1000 : 1; // values were filed in thousands before 2023
-  const rows = [];
+  const rows = [], options = [];
   for (const [, xml] of raw.matchAll(/<(?:[\w-]+:)?infoTable(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w-]+:)?infoTable\s*>/gi)) {
     const cusip = xmlField(xml, 'cusip').toUpperCase();
-    if (!/^[0-9A-Z*@#]{9}$/.test(cusip) || /^0+$/.test(cusip) || xmlField(xml, 'sshPrnamtType').toUpperCase() !== 'SH' || xmlField(xml, 'putCall')) continue;
+    if (!/^[0-9A-Z*@#]{9}$/.test(cusip) || /^0+$/.test(cusip) || xmlField(xml, 'sshPrnamtType').toUpperCase() !== 'SH') continue;
+    const putCall = xmlField(xml, 'putCall').toLowerCase();
+    if (putCall) {
+      // Options are kept apart from the share positions: [cusip, issuer, title, shares, value, 'call' | 'put'].
+      const shares = Number(xmlField(xml, 'sshPrnamt')), value = Number(xmlField(xml, 'value')) * scale;
+      if ((putCall === 'call' || putCall === 'put') && Number.isFinite(shares) && Number.isFinite(value) && shares >= 0 && value >= 0) options.push([cusip, xmlField(xml, 'nameOfIssuer'), xmlField(xml, 'titleOfClass'), shares, value, putCall]);
+      continue;
+    }
     rows.push([cusip, xmlField(xml, 'nameOfIssuer'), xmlField(xml, 'titleOfClass'), number(xmlField(xml, 'sshPrnamt'), 'shares'), number(xmlField(xml, 'value'), 'value') * scale]);
   }
   const amendment = row.form === '13F-HR/A' ? (xmlField(raw, 'amendmentType').toUpperCase() || 'RESTATEMENT') : null;
@@ -43,6 +50,7 @@ export function parseFiling(raw, row) {
       amendment, confidential: /^(true|y|1)$/i.test(xmlField(raw, 'isConfidentialOmitted')),
     },
     rows,
+    options,
   };
 }
 
@@ -85,7 +93,13 @@ export async function readLiveFilings(list, cacheDir, log = console.log) {
   let fetched = 0, failed = 0;
   for (const row of list) {
     const file = path.join(cacheDir, `${row.accession}.json.gz`);
-    if (existsSync(file)) { out.push(JSON.parse(gunzipSync(readFileSync(file)))); continue; }
+    // A copy cached before options were read has no options list: it is read again from EDGAR, and kept as
+    // it is if that fails.
+    let cached = null;
+    if (existsSync(file)) {
+      cached = JSON.parse(gunzipSync(readFileSync(file)));
+      if (Array.isArray(cached.options)) { out.push(cached); continue; }
+    }
     try {
       const raw = await secText(row.url);
       if (raw === null) throw new Error('not found');
@@ -94,6 +108,7 @@ export async function readLiveFilings(list, cacheDir, log = console.log) {
       out.push(entry);
       if (++fetched % 250 === 0) log(`  live filings: fetched ${fetched}`);
     } catch (error) {
+      if (cached) { out.push(cached); continue; }
       failed++;
       log(`  live filing ${row.accession} left out: ${error.message.slice(0, 120)}`);
     }

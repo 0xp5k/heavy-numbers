@@ -41,7 +41,9 @@ const reportsOf = p => reports.get(p) ?? new Map();
 const partial = reportsOf(period).size < 0.9 * reportsOf(prior).size;
 log(`quarter ${period}: ${reportsOf(period).size} filers${partial ? ' so far' : ''}; ${prior}: ${reportsOf(prior).size}; live filings ${live.length}`);
 const wanted = new Set(periods.flatMap(p => [...reportsOf(p).values()].flatMap(r => r.accessions)));
-const { securities, rows } = await readHoldings(dirs, wanted, live);
+// Options are shown for each filer's latest report only: the quarter shown, or the one before for a filer not in yet.
+const optionsWanted = new Set([...reportsOf(period).values(), ...(partial ? [...reportsOf(prior).values()].filter(r => !reportsOf(period).has(r.cik)) : [])].flatMap(r => r.accessions));
+const { securities, rows, options: optionRows } = await readHoldings(dirs, wanted, live, optionsWanted);
 live.length = 0;
 
 // 2. What each security is: the committed OpenFIGI reference, plus a cache for CUSIPs it lacks.
@@ -210,13 +212,25 @@ log(`${securities.length} securities, ${splitsOf(period).size} splits`);
 // it yet shows its report for the quarter before.
 const readable = new Map(Object.entries(readJson(path.join(root, '..', 'data', 'fund-slugs.json'), {})));
 const funds = [];
+const securityOf = new Map(securities.map((s, i) => [s.cusip, i]));
+/** A report's options, one line per underlying and kind, largest first: [{ i, name, kind, shares, value, lines }]. */
+function optionsOf(book) {
+  const merged = new Map();
+  for (const accession of book.report.accessions) for (const o of optionRows.get(accession) ?? []) {
+    const key = `${o.cusip}|${o.kind}`, line = merged.get(key);
+    if (line) { line.shares += o.shares; line.value += o.value; line.lines++; }
+    else merged.set(key, { i: securityOf.get(o.cusip) ?? null, name: titleCase(o.name), kind: o.kind, shares: o.shares, value: o.value, lines: 1 });
+  }
+  const scale = book.unitFixed ? 1000 : 1;
+  return [...merged.values()].map(o => ({ ...o, value: o.value * scale })).filter(o => o.value > 0 || o.shares > 0).sort((a, b) => b.value - a.value);
+}
 const latest = [...books.get(period).keys()].map(cik => [cik, period]);
 if (partial) for (const cik of books.get(prior).keys()) if (!books.get(period).has(cik)) latest.push([cik, prior]);
 for (const [cik, p] of latest) {
   const { book, prev, pairs, holdings, sold, hasPrior } = compareBooks(cik, p);
   const returns = periods.slice(0, 4).map(q => quarterReturns.get(cik)?.get(q) ?? null);
   const yearReturn = returns.every(r => r != null) ? returns.reduce((n, r) => n * (1 + r), 1) - 1 : null;
-  funds.push({ cik, period: p, current: p === period, returns, yearReturn, contributors: yearReturn == null ? [] : contributorsOf(cik), pairs, predecessor: successorOf.get(`${p}|${cik}`) ?? null, name: titleCase(book.report.name), city: placeText(book.report.city), report: book.report, total: book.total, priorTotal: prev?.total ?? null, unitFixed: book.unitFixed, holdings, sold, concentrated: isConcentrated(book), hasPrior, history: periods.slice(0, 4).map((q, n) => [q, fundHistory.get(cik)?.get(q) ? { ...fundHistory.get(cik).get(q), ret: returns[n] } : null]) });
+  funds.push({ cik, period: p, current: p === period, returns, yearReturn, contributors: yearReturn == null ? [] : contributorsOf(cik), pairs, predecessor: successorOf.get(`${p}|${cik}`) ?? null, name: titleCase(book.report.name), city: placeText(book.report.city), report: book.report, total: book.total, priorTotal: prev?.total ?? null, unitFixed: book.unitFixed, holdings, sold, options: optionsOf(book), concentrated: isConcentrated(book), hasPrior, history: periods.slice(0, 4).map((q, n) => [q, fundHistory.get(cik)?.get(q) ? { ...fundHistory.get(cik).get(q), ret: returns[n] } : null]) });
 }
 // Addresses: a reviewed filer keeps its readable id; others go by the filing's own name (so an address doesn't
 // move when display names change), with the CIK when names collide.

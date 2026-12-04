@@ -90,13 +90,20 @@ export function latestQuarter(reports) {
 export const isOptionCusip = cusip => /^9\d$/.test(cusip.slice(6, 8));
 
 /**
- * Reads the information tables for the wanted accessions. Only share positions are kept (no options, no
- * principal amounts). Securities are interned: securities[i] = { cusip, name, title }.
+ * Reads the information tables for the wanted accessions. Share positions go to rows (no principal amounts)
+ * with securities interned: securities[i] = { cusip, name, title }. Rows flagged put or call go to options
+ * for the accessions in optionsWanted: accession → [{ cusip, name, title, shares, value, kind }].
  */
-export async function readHoldings(dirs, wanted, live = []) {
+export async function readHoldings(dirs, wanted, live = [], optionsWanted = new Set()) {
   const securities = [], index = new Map();
   const rows = new Map(); // accession → { idx: [], shares: [], value: [] }
-  for (const { filing, rows: list } of live) {
+  const options = new Map();
+  const option = (accession, cusip, name, title, shares, value, kind) => {
+    if (!options.has(accession)) options.set(accession, []);
+    options.get(accession).push({ cusip, name, title, shares, value, kind });
+  };
+  for (const { filing, rows: list, options: listed = [] } of live) {
+    if (optionsWanted.has(filing.accession)) for (const [cusip, name, title, shares, value, kind] of listed) option(filing.accession, cusip, name, title, shares, value, kind);
     if (!wanted.has(filing.accession)) continue;
     const table = { idx: [], shares: [], value: [] };
     for (const [cusip, name, title, shares, value] of list) {
@@ -109,11 +116,14 @@ export async function readHoldings(dirs, wanted, live = []) {
   }
   for (const dir of dirs) {
     await readTsv(path.join(dir, 'INFOTABLE.tsv'), row => {
-      if (!wanted.has(row.ACCESSION_NUMBER) || row.SSHPRNAMTTYPE !== 'SH' || row.PUTCALL) return;
+      if (!wanted.has(row.ACCESSION_NUMBER) || row.SSHPRNAMTTYPE !== 'SH') return;
+      const kind = (row.PUTCALL ?? '').trim().toLowerCase();
+      if (kind && !((kind === 'call' || kind === 'put') && optionsWanted.has(row.ACCESSION_NUMBER))) return;
       const cusip = row.CUSIP.trim().toUpperCase();
-      if (!/^[0-9A-Z*@#]{9}$/.test(cusip) || /^0{9}$/.test(cusip) || isOptionCusip(cusip)) return;
+      if (!/^[0-9A-Z*@#]{9}$/.test(cusip) || /^0{9}$/.test(cusip) || (!kind && isOptionCusip(cusip))) return;
       const shares = Number(row.SSHPRNAMT), value = Number(row.VALUE);
       if (!Number.isFinite(shares) || !Number.isFinite(value) || shares < 0 || value < 0) return;
+      if (kind) { option(row.ACCESSION_NUMBER, cusip, row.NAMEOFISSUER.trim(), row.TITLEOFCLASS.trim(), shares, value, kind); return; }
       let i = index.get(cusip);
       if (i === undefined) { i = securities.length; index.set(cusip, i); securities.push({ cusip, name: row.NAMEOFISSUER.trim(), title: row.TITLEOFCLASS.trim() }); }
       let table = rows.get(row.ACCESSION_NUMBER);
@@ -121,7 +131,7 @@ export async function readHoldings(dirs, wanted, live = []) {
       table.idx.push(i); table.shares.push(shares); table.value.push(value);
     });
   }
-  return { securities, rows };
+  return { securities, rows, options };
 }
 
 /** A line valued this many times over (or under) the median 13F price is treated as a unit error. */
@@ -216,7 +226,10 @@ export function pairPositions(book, prev, securities) {
 const SPLITS = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 100, 1.5, 1.25].flatMap(r => [r, 1 / r]);
 /**
  * Share-count factors for holdings that split between the quarters: 'before>now' idx pair → factor (now / before).
- * A split shows as most holders' share counts moving by one split ratio while the price moves the other way.
+ * A split shows as many holders' share counts moving by one split ratio while the price moves the other way.
+ * The median alone is not enough: in a volatile stock it can land on a split ratio by chance (SharonAI's
+ * median holder added about 50% in Q3 2026 with no split), so at least 12% of holders must have moved by the
+ * ratio, and more of them than kept their share count.
  */
 export function detectSplits(now, before, pairsByCik, priceNow, priceBefore) {
   const ratios = new Map();
@@ -239,6 +252,8 @@ export function detectSplits(now, before, pairsByCik, priceNow, priceBefore) {
     const ratio = median(list), a = priceNow.get(i), b = priceBefore.get(j);
     const factor = SPLITS.find(s => Math.abs(ratio / s - 1) < 0.02);
     if (!factor || !a || !b) continue;
+    const moved = list.filter(r => Math.abs(r / factor - 1) < 0.02).length, flat = list.filter(r => Math.abs(r - 1) < 0.02).length;
+    if (moved < 2 || moved < 0.12 * list.length || moved <= flat) continue;
     const move = (a / b) * factor; // the price move with the split taken out
     if (move > 0.55 && move < 1.8) splits.set(key, factor);
   }

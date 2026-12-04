@@ -151,6 +151,26 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     ${head(`13F filers · ${Q}`, 'Funds', date(period), partial ? `${int(cur.length)} filers have filed ${Q} so far; the rest show ${P}. Search finds any of them.` : `${int(funds.length)} filers. Search finds any of them.`)}
     ${section(`The ${INDEX_ROWS} largest`, 'By reported value', table([['Fund'], ['Reported value', 1], ['Positions', 1], ['Filed', 1, 1]],
       funds.slice(0, INDEX_ROWS).map(f => `<tr><th><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a><span class="hf-subtext">${esc(f.city)}${f.concentrated ? ' · concentrated' : ''}${f.current ? '' : ` · ${quarterLabel(f.period)} report`}</span></th><td class="hf-numeric">${money(f.total)}</td><td class="hf-numeric">${int(f.holdings.length)}</td><td class="hf-numeric hf-optional">${date(f.report.filedAt)}</td></tr>`), 50))}` }));
+  // A fund's options: 13F lists each at the value of the shares it covers, with no strike, expiry or cost.
+  const optionsTotal = f => f.options.reduce((n, o) => n + o.value, 0);
+  const optionsSection = f => {
+    if (!f.options.length) return '';
+    const calls = f.options.filter(o => o.kind === 'call'), puts = f.options.filter(o => o.kind === 'put');
+    const sum = list => list.reduce((n, o) => n + o.value, 0);
+    const parts = [calls.length && `${money(sum(calls))} under calls`, puts.length && `${money(sum(puts))} under puts`].filter(Boolean).join(' · ');
+    // What an option line most likely is, from whether the fund also holds the shares. 13F shows long options only.
+    const held = new Map(f.holdings.map(h => [h.i, h.value]));
+    const reads = o => {
+      const shares = o.i == null ? 0 : held.get(o.i) ?? 0;
+      const [label, why] = o.kind === 'call'
+        ? (shares ? ['Bullish', `adds to ${money(shares)} of shares`] : ['Bullish', 'no shares held'])
+        : (shares ? ['Likely a hedge', `holds ${money(shares)} of shares`] : ['Bearish', 'no shares held']);
+      return `${label}<span class="hf-subtext">${why}</span>`;
+    };
+    return `<details class="hn-fold" open><summary><h2>Options <span>${int(f.options.length)}</span></h2><span>${parts}</span></summary>${table([['Underlying stock'], ['Type'], ['Value of shares covered', 1], ['Shares covered', 1, 1], ['Reads as']],
+      f.options.map(o => `<tr${o.i == null ? '' : tv(stockOf.get(o.i))}><th>${o.i == null ? `<span class="hf-name">${esc(o.name)}</span>` : stockCell(o.i, false)}</th><td><span class="hf-badge hf-muted">${o.kind === 'call' ? 'Call' : 'Put'}</span></td><td class="hf-numeric">${money(o.value)}</td><td class="hf-numeric hf-optional">${int(o.shares)}</td><td>${reads(o)}</td></tr>`), 10)}
+      <p class="hf-caption">A 13F lists an option at the market value of the shares it covers, not at what the option cost or is worth, and gives no strike price or expiry. A call gains when the stock rises and a put when it falls. “Reads as” is our guess from the filing alone: a call is a bet on a rise, a put on a stock the fund also holds is most likely protection for those shares, and a put on a stock it does not hold is a bet on a fall. A 13F does not show short positions or options a fund has sold, so a line that looks like a bet may hedge something the filing leaves out. Options are not counted in the reported value, the % of fund, the changes or the returns on this page.</p></details>`;
+  };
   for (const f of funds) {
     const opened = f.holdings.filter(h => h.change === 'new').length;
     const Q = quarterLabel(f.period), P = quarterLabel(priorQuarter(f.period)), period = f.period, prior = priorQuarter(f.period);
@@ -161,12 +181,14 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       f.holdings.length > FUND_ROWS && `Showing the ${FUND_ROWS} largest of ${int(f.holdings.length)} positions. The full list is in the SEC filing.`,
       f.predecessor && `Changes since ${P} are measured against the holdings ${f.predecessor} reported, which this filer now reports.`,
       !f.hasPrior && `No ${P} report from this filer is in the data, so changes are not shown.`,
+      f.options.length && `This filing also lists options on ${money(optionsTotal(f))} of stock, shown under Options and left out of the reported value.`,
     ].filter(Boolean);
     write(`funds/${f.slug}/index.html`, layout({ title: `${f.name} 13F holdings, ${Q}`, path: fundHref(f), current: '/funds/', description: `${f.name}: ${int(f.holdings.length)} positions worth ${money(f.total)} in its ${Q} 13F, with what it opened, added, cut and sold out.`, body: `
       <a class="hf-back" href="/funds/">← Funds</a>
       ${head(`Fund · CIK ${Number(f.cik)}${f.concentrated ? ' · concentrated' : ''}`, f.name, date(period), `Filed ${date(f.report.filedAt)} · <a class="hf-inline-link" href="${secFiling(f.report)}" rel="noreferrer">SEC filing ↗</a>`, 'hf-detailhead')}
-      ${stats([['Reported value', money(f.total) + (f.priorTotal ? ` <small class="hf-muted">${signed(f.total / f.priorTotal - 1, 0)}%</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened)} · ${int(f.sold.length)}` : '—']])}
+      ${stats([['Reported value', money(f.total) + (f.priorTotal ? ` <small class="hf-muted">${signed(f.total / f.priorTotal - 1, 0)}%</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
       ${holdingsSection(f, P)}
+      ${optionsSection(f)}
       ${f.sold.length ? `<details class="hn-fold"><summary><h2>Sold out <span>${int(f.sold.length)}</span></h2><span>Held at ${esc(date(prior))}, gone at ${esc(date(period))}</span></summary>${table([['Stock'], [`% of fund in ${P}`, 1], [`Value in ${P}`, 1]],
         f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th>${stockCell(s.i)}${s.gone ? '<span class="hf-subtext">Merged away or delisted</span>' : ''}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10)}</details>` : ''}
       ${contributorsSection(f)}
@@ -247,7 +269,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     <h2>Where the numbers come from</h2>
     <p>Every number is from SEC Form 13F filings, read from the <a class="hf-inline-link" href="https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets">quarterly 13F data sets</a> SEC publishes (this build: ${dataSets.map(esc).join(', ')}), plus every 13F filed since the newest data set closed, read one by one from <a class="hf-inline-link" href="https://www.sec.gov/Archives/edgar/full-index/">EDGAR's daily index</a>. Funds with $100M or more in US-listed securities must file within 45 days of each quarter end. The site rebuilds every day, so a filing shows up the day after it is made.</p>
     <p>The site shows the newest quarter with at least 1,000 filers in. While that quarter is still being filed, Discover and the sector figures read only the funds that have filed it, and a fund that has not filed yet shows its report for the quarter before, marked as such.</p>
-    <p>A filer's quarter is its latest original report or restatement, plus any later amendment that adds holdings. Only share positions count: options and bonds are left out. A filing whose values sit about 1,000 times below every other filer's prices was filed in thousands of dollars, and is scaled up.</p>
+    <p>A filer's quarter is its latest original report or restatement, plus any later amendment that adds holdings. Only share positions count toward a fund's value, changes and returns. Options are listed apart on each fund's page, at the value of the shares they cover, and bonds are left out. A filing whose values sit about 1,000 times below every other filer's prices was filed in thousands of dollars, and is scaled up.</p>
     <h2>What the changes mean</h2>
     <p>Each holding is compared with the same filer's report for the quarter before, by CUSIP. <strong>New</strong> was not held then; <strong>Sold out</strong> is no longer held; <strong>Added</strong> and <strong>Cut</strong> compare share counts. When most holders' share counts move by the same split ratio and the price moves the other way, the earlier count is adjusted for the split. A security that changed CUSIP (after a merger or a reorganization) shows as one sold out and one new.</p>
     <h2>History and prices</h2>
@@ -281,8 +303,8 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   };
   const salp = funds.find(f => f.slug === 'situational-awareness');
   const salpBlock = salp ? `<div class="salp"><h3 style="font-size:14px;font-weight:500;margin:26px 0 8px">The fund's latest 13F: ${esc(quarterLabel(salp.period))}</h3>
-    <p class="note" style="margin-top:0">Share positions only. 13F filings list options too, but this site leaves them out, and the letter says the fund now holds much of its book in call options. ${money(salp.total)} in ${int(salp.holdings.length)} share ${salp.holdings.length === 1 ? 'position' : 'positions'}. <a href="${fundHref(salp)}">Full holdings and changes</a>.</p>
-    <table><tbody>${salp.holdings.slice(0, 8).map(h => { const s = stockOf.get(h.i); const label = s ? s.security.label : securities[h.i]?.label ?? ''; const name = s ? `<a href="/stocks/${s.slug}/">${esc(label)}</a>` : esc(label); return `<tr><td>${name}</td><td class="n">${pct(h.weight)}</td><td class="n">${money(h.value)}</td></tr>`; }).join('')}</tbody></table></div>` : '';
+    <p class="note" style="margin-top:0">The filing lists ${money(salp.total + optionsTotal(salp))} in all: ${money(salp.total)} in ${int(salp.holdings.length)} share ${salp.holdings.length === 1 ? 'position' : 'positions'}${salp.options.length ? ` and options on ${money(optionsTotal(salp))} of stock. A 13F values an option at the shares it covers, not at what it cost, so the two are not alike` : ''}. <a href="${fundHref(salp)}">Full holdings and changes</a>.</p>
+    <table><tbody>${[...salp.holdings.map(h => ({ i: h.i, value: h.value, kind: 'Shares' })), ...salp.options.map(o => ({ i: o.i, name: o.name, value: o.value, kind: o.kind === 'call' ? 'Calls' : 'Puts' }))].sort((a, b) => b.value - a.value).slice(0, 10).map(h => { const st = h.i == null ? null : stockOf.get(h.i); const label = st ? st.security.label : h.i == null ? h.name : securities[h.i]?.label ?? ''; const name = st ? `<a href="/stocks/${st.slug}/">${esc(label)}</a>` : esc(label); return `<tr><td>${name}</td><td>${h.kind}</td><td class="n">${money(h.value)}</td></tr>`; }).join('')}</tbody></table></div>` : '';
   const future = readFileSync(path.join(root, '..', 'site', 'future.html'), 'utf8')
     .replace(/<!--TICK:([A-Z.]+)-->/g, (_, t) => tick(t))
     .replace('<!--SALP-->', salpBlock);
@@ -348,7 +370,7 @@ function head(eyebrow, title, period, small, cls = '') {
   return `<div class="hf-pagehead ${cls}"><div><div class="hf-eyebrow">${eyebrow}</div><h1>${esc(title)}</h1></div>${period ? `<div class="hf-period">${esc(period)}<small>${small}</small></div>` : `<div class="hf-period"><small>${small}</small></div>`}</div>`;
 }
 function stats(items) {
-  return `<div class="hf-stats">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${value}</strong></div>`).join('')}</div>`;
+  return `<div class="hf-stats${items.length === 4 ? ' hf-stats4' : ''}">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${value}</strong></div>`).join('')}</div>`;
 }
 function section(title, note, body, id = '') {
   return `<section${id ? ` id="${id}"` : ''}><div class="hf-tabletop"><h2>${esc(title)}</h2><span>${esc(note)}</span></div>${body}</section>`;
