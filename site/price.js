@@ -12,7 +12,7 @@
   document.body.append(card);
   const frames = new Map();
   const url = symbol => `https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#${encodeURIComponent(JSON.stringify({
-    symbol, width: '100%', isTransparent: true, colorTheme: 'dark', locale: 'en', utm_source: 'heavynumbers.com', utm_medium: 'widget_new', utm_campaign: 'single-quote',
+    symbol, width: '100%', isTransparent: true, colorTheme: 'light', locale: 'en', utm_source: 'heavynumbers.com', utm_medium: 'widget_new', utm_campaign: 'single-quote',
   }))}`;
   let row = null;
   const hide = () => { row = null; card.hidden = true; };
