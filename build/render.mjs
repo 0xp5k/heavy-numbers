@@ -370,7 +370,7 @@ function head(eyebrow, title, period, small, cls = '') {
   return `<div class="hf-pagehead ${cls}"><div><div class="hf-eyebrow">${eyebrow}</div><h1>${esc(title)}</h1></div>${period ? `<div class="hf-period">${esc(period)}<small>${small}</small></div>` : `<div class="hf-period"><small>${small}</small></div>`}</div>`;
 }
 function stats(items) {
-  return `<div class="hf-stats">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${value}</strong></div>`).join('')}</div>`;
+  return `<div class="hf-stats${items.length === 4 ? ' hf-stats4' : ''}">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${value}</strong></div>`).join('')}</div>`;
 }
 function section(title, note, body, id = '') {
   return `<section${id ? ` id="${id}"` : ''}><div class="hf-tabletop"><h2>${esc(title)}</h2><span>${esc(note)}</span></div>${body}</section>`;
