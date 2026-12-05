@@ -76,6 +76,9 @@ const isStock = s => s.kind === 'stock' || s.kind === 'adr';
 // ETFs and listed funds get pages too, but stay out of the stock lists, sectors and skill: they are not stock picks.
 const isEtf = s => s.kind === 'etp' || s.kind === 'fund';
 const hasPage = s => isStock(s) || (isEtf(s) && !!s.ticker);
+// Cloudflare's free plan serves at most 20,000 files, so only ETFs held by 50+ filers or any concentrated fund get a
+// page (about 2,250); the rest still show, unlinked, in fund holdings.
+const ETF_PAGE_FILERS = 50;
 const isConcentrated = book => {
   if (book.report.confidential || book.total < CONCENTRATED.minValueUsd) return false;
   const n = book.positions.size;
@@ -361,7 +364,7 @@ log(`skill: ${pool.length} concentrated funds measured, ${luck.significant} beat
 // 6. Pages
 rmSync(args.out, { recursive: true, force: true });
 mkdirSync(args.out, { recursive: true });
-const summary = renderSite({ out: args.out, period, prior, partial, priorFilers: reportsOf(prior).size, funds, stocks: [...byTicker.values()].filter(s => !s.etf), etfs: [...byTicker.values()].filter(s => s.etf), sectors, securities, builtAt: new Date().toISOString(), dataSets: sets.map(s => s.file), benchmark: periods.slice(0, 4).map(q => benchmark.get(q) ?? null), firstPeriod: periods.at(-1), luck });
+const summary = renderSite({ out: args.out, period, prior, partial, priorFilers: reportsOf(prior).size, funds, stocks: [...byTicker.values()].filter(s => !s.etf), etfs: [...byTicker.values()].filter(s => s.etf && (s.holders.length >= ETF_PAGE_FILERS || s.concentratedHolders > 0)), sectors, securities, builtAt: new Date().toISOString(), dataSets: sets.map(s => s.file), benchmark: periods.slice(0, 4).map(q => benchmark.get(q) ?? null), firstPeriod: periods.at(-1), luck });
 log(`wrote ${summary.pages} pages, ${(summary.bytes / 2 ** 20).toFixed(0)} MB, to ${args.out}`);
 
 // --- helpers
