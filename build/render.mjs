@@ -322,7 +322,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       f.yearReturn != null && `Its reported holdings returned ${signed(f.yearReturn)}% over the last four quarters.`,
     ].filter(Boolean);
     const flat = table([['Stock'], ['% of fund', 1], ['Value', 1], [`Since ${FP}`]], f.holdings.slice(0, FUND_ROWS).map(h => `<tr${tv(stockOf.get(h.i))}><th>${stockCell(h.i, false)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td>${change(h)}</td></tr>`), 25);
-    write('leopold/index.html', layout({ title: `What Leopold Aschenbrenner's fund holds, ${FQ}`, path: '/leopold/', current: '/leopold/', description: `Situational Awareness LP, Leopold Aschenbrenner's fund: its ${FQ} 13F in plain words, with holdings, options and what it sold.`, body: `
+    write('leopold/index.html', layout({ title: `What Leopold Aschenbrenner's fund holds, ${FQ}`, path: '/leopold/', current: '/funds/', description: `Situational Awareness LP, Leopold Aschenbrenner's fund: its ${FQ} 13F in plain words, with holdings, options and what it sold.`, body: `
       ${head('Leopold Aschenbrenner · Situational Awareness LP', "What Leopold's fund holds", date(f.period), `${FQ} 13F, filed ${date(f.report.filedAt)} · <a class="hf-inline-link" href="${secFiling(f.report)}" rel="noreferrer">SEC filing ↗</a>`)}
       ${stats([['Reported value', money(f.total) + (f.priorTotal ? ` <small>${tone(f.total / f.priorTotal - 1, 0)} since ${FP}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened.length)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
       <section id="brief"><div class="hf-tabletop"><h2>The quarter in brief</h2><span>From the ${FQ} filing</span></div><ul class="hn-brief">${brief.map(b => `<li>${b}</li>`).join('')}</ul></section>
@@ -410,7 +410,7 @@ function table(columns, rows, show = 0) {
   return clip ? `<div class="hn-clip">${html}<button type="button" class="hn-more">Show ${int(rows.length - show)} more</button></div>` : html;
 }
 
-const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors'], ['/leopold/', 'Leopold'], ['/methodology/', 'How this works']];
+const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors'], ['/methodology/', 'How this works']];
 // One colour per popular-fund card, for its monogram and its largest-position bar.
 const HUES = ['#00a35c', '#5b4cf0', '#ff7a1a', '#0ea5e9', '#e11d74', '#d4a106'];
 // The funds on Discover's Popular funds row, with the person readers know them by. Missing slugs are skipped.
