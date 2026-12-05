@@ -73,7 +73,7 @@ body{font:15px/1.55 var(--font);color:var(--text-body);font-feature-settings:'tn
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
 .hf-header{height:72px;max-width:1180px;padding:0 32px;gap:32px;border-bottom:1px solid var(--line)}
 .hf-brand{gap:10px;color:var(--ink)}
-.hf-mark{display:block;width:26px;height:26px;fill:var(--ink);flex-shrink:0}
+.hf-mark{display:block;width:29px;height:20px;fill:var(--ink);flex-shrink:0}
 .hf-word{font-weight:800;font-size:19px;letter-spacing:-.025em;line-height:1;white-space:nowrap}
 .hf-desktop-nav{gap:28px}
 .hf-desktop-nav a{font-size:15px;font-weight:500;color:var(--text-tertiary)}
