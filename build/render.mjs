@@ -148,13 +148,13 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     sectorRows.map(s => `<tr><th><a class="hf-name" href="/sectors/${s.key}/">${esc(s.name)}</a></th><td class="hf-numeric">${pct(s.share)}</td><td class="hf-numeric">${tone(s.share - s.was, 1, ' pts')}</td><td class="hf-numeric">${int(s.opened)}</td><td class="hf-numeric hf-optional">${int(s.soldOut)}</td></tr>`));
   write('index.html', layout({ title: `What concentrated funds bought in ${Q}`, path: '/', current: '/', description: `The stocks concentrated funds opened, made big bets on and sold out in ${Q}, from SEC 13F filings.`, body: `
     ${head(`13F filings · ${Q}${partial ? ' · still being filed' : ''}`, `What concentrated funds bought in ${Q}`, `${date(period)}`, partial ? `${int(cur.length)} of about ${int(priorFilers)} filers in so far, through ${date(filed.at(-1))}` : `${int(cur.length)} filers, filed through ${date(filed.at(-1))}`)}
-    ${stats([[`Filers this quarter${soFar}`, int(cur.length)], ['Concentrated funds', `<a class="hf-statlink" href="/methodology/#concentrated">${int(concentrated.length)}</a>`], ['Positions they opened', int(opens)]])}
+    ${stats([[`Filers this quarter${soFar}`, int(cur.length)], ['Concentrated funds', int(concentrated.length)], ['Positions they opened', int(opens)]])}
     ${popular.length ? `<section id="popular"><div class="hf-tabletop"><h2>Popular funds</h2><span>Their latest 13F filings</span></div><div class="hf-featured">${popular.join('')}</div></section>` : ''}
     ${section('Most opened', `Stocks the most concentrated funds bought new in ${Q}`, listTable(top('opened', 25), 'Funds that opened it', s => `<td class="hf-numeric">${int(s.opened)}</td>`), 'opened')}
     ${section('Biggest new bets', `New positions worth 3% or more of the fund`, listTable(top('bigBets', 20), 'Funds betting 3%+', s => `<td class="hf-numeric">${int(s.bigBets)}</td>`), 'bets')}
     ${section('Most sold out', `Stocks the most concentrated funds left entirely, leaving out mergers and delistings`, listTable(top('soldOut', 20), 'Funds that sold out', s => `<td class="hf-numeric">${int(s.soldOut)}</td>`), 'sold')}
     ${partial ? `<p class="hf-caption">Funds have until 45 days after the quarter ends to file, so these lists cover the ${int(cur.length)} filers in so far and will fill in as the rest file. They update every day.</p>` : ''}
-    <p class="hf-caption">These lists describe what funds did; they are not a signal to copy. When we tested lists like these against the S&amp;P 500 over 2024 to 2025, none beat a random stock the same funds held, and a fund's good year did not predict its next one. <a class="hf-inline-link" href="/methodology/">How this works</a>.</p>` }));
+    <p class="hf-caption">These lists describe what funds did; they are not a signal to copy. When we tested lists like these against the S&amp;P 500 over 2024 to 2025, none beat a random stock the same funds held, and a fund's good year did not predict its next one.</p>` }));
 
   // Funds
   write('funds/index.html', layout({ title: 'Funds', path: '/funds/', current: '/funds/', description: `Every 13F filer's latest holdings, largest first.`, body: `
@@ -268,35 +268,11 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     ${skilled.length ? section('Most skilled, after luck', 'Return beyond similar stocks, adjusted for luck', table(skillColumns, skilled.slice(0, SKILL_ROWS).map(skillRow), 25), 'skill') : ''}
     ${section('Broad winners', `Best 12 months, ${BROAD.minPositions}+ positions, no one stock behind half the return`, table(rankColumns, broad.slice(0, BROAD_ROWS).map(rankRow), 50), 'broad')}
     ${section('Worst 12 months', 'The same funds, from the bottom', table(rankColumns, ranked.slice(-25).reverse().map((f, n) => rankRow(f, ranked.length - 1 - n)), 10), 'worst')}
-    <p class="hf-caption">A fund's return here is what its reported stock positions earned if it held each quarter-end portfolio unchanged until the next quarter end, at the median price all 13F filers reported, without dividends, fees or trading in between. It ranks the portfolios funds disclosed, not the returns their investors got. "Skill" is the luck-adjusted return over stocks of the same sector and size, per year. The biggest contributor is the stock that added the most points to the 12-month return. Broad winners leaves out funds with fewer than ${BROAD.minPositions} positions or one stock behind more than half the return, since a single bet that paid off says little about a manager. Funds need four quarters of holdings priced at least 70% by value. When we tested it over 2024 to 2025, a fund's rank one year did not predict its rank the next (rank correlation −0.016), so a high rank is a record, not a forecast. <a class="hf-inline-link" href="/methodology/#rankings">How this works</a>.</p>` }));
+    <p class="hf-caption">A fund's return here is what its reported stock positions earned if it held each quarter-end portfolio unchanged until the next quarter end, at the median price all 13F filers reported, without dividends, fees or trading in between. It ranks the portfolios funds disclosed, not the returns their investors got. "Skill" is the luck-adjusted return over stocks of the same sector and size, per year. The biggest contributor is the stock that added the most points to the 12-month return. Broad winners leaves out funds with fewer than ${BROAD.minPositions} positions or one stock behind more than half the return, since a single bet that paid off says little about a manager. Funds need four quarters of holdings priced at least 70% by value. When we tested it over 2024 to 2025, a fund's rank one year did not predict its rank the next (rank correlation −0.016), so a high rank is a record, not a forecast.</p>` }));
 
   // About
-  write('methodology/index.html', layout({ title: 'How this works', path: '/methodology/', current: '/methodology/', description: 'Where the numbers come from and what they leave out.', body: `
-    ${head('Methodology', 'How this works', date(period), `Built ${date(builtAt.slice(0, 10))}`)}
-    <div class="hf-prose">
-    <h2>Where the numbers come from</h2>
-    <p>Every number is from SEC Form 13F filings, read from the <a class="hf-inline-link" href="https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets">quarterly 13F data sets</a> SEC publishes (this build: ${dataSets.map(esc).join(', ')}), plus every 13F filed since the newest data set closed, read one by one from <a class="hf-inline-link" href="https://www.sec.gov/Archives/edgar/full-index/">EDGAR's daily index</a>. Funds with $100M or more in US-listed securities must file within 45 days of each quarter end. The site rebuilds every day, so a filing shows up the day after it is made.</p>
-    <p>The site shows the newest quarter with at least 1,000 filers in. While that quarter is still being filed, Discover and the sector figures read only the funds that have filed it, and a fund that has not filed yet shows its report for the quarter before, marked as such.</p>
-    <p>A filer's quarter is its latest original report or restatement, plus any later amendment that adds holdings. Only share positions count toward a fund's value, changes and returns. Options are listed apart on each fund's page, at the value of the shares they cover, and bonds are left out. A filing whose values sit about 1,000 times below every other filer's prices was filed in thousands of dollars, and is scaled up.</p>
-    <h2>What the changes mean</h2>
-    <p>Each holding is compared with the same filer's report for the quarter before, by CUSIP. <strong>New</strong> was not held then; <strong>Sold out</strong> is no longer held; <strong>Added</strong> and <strong>Cut</strong> compare share counts. When most holders' share counts move by the same split ratio and the price moves the other way, the earlier count is adjusted for the split. A security that changed CUSIP (after a merger or a reorganization) shows as one sold out and one new.</p>
-    <h2>History and prices</h2>
-    <p>Fund and stock pages show the last four quarters: a fund's reported value, positions, and what it opened and sold out each quarter; a stock's number of 13F holders, concentrated holders and value held. Stock prices and charts are TradingView's delayed widgets, loaded in your browser from TradingView; this site does not store prices.</p>
-    <h2 id="concentrated">Concentrated funds</h2>
-    <p>Discover reads only concentrated funds: a complete filing with 5 to 150 stock positions, at least $100M reported, at least 60% in operating-company stock and at most 25% in funds and ETFs. That leaves out index funds and banks, whose filings say little about choices. This quarter ${int(concentrated.length)} of ${int(cur.length)} filers${soFar} qualify.</p>
-    <h2>Tickers and sectors</h2>
-    <p>CUSIPs are matched to tickers through <a class="hf-inline-link" href="https://www.openfigi.com/">OpenFIGI</a>. Sectors come from each company's SEC industry code, with a short reviewed list of companies the code files somewhere a reader would not look.</p>
-    <h2 id="rankings">Fund rankings</h2>
-    <p><a class="hf-inline-link" href="/rankings/">Rankings</a> score each concentrated fund by what its reported positions earned over the last four quarters: each quarter, the fund's holdings at the quarter end before, held unchanged to the next quarter end, at the median price all 13F filers reported. Price moves beyond 0.3× or 3.5× in a quarter are taken as splits or reporting errors and left out, and a quarter counts only when at least 70% of the fund's value is priced at both ends. Dividends, fees and trades between quarter ends are not seen. The S&amp;P 500 line is SPY's 13F price over the same quarters.</p>
-    <p><strong>Most skilled, after luck</strong> measures each quarter's return over a benchmark of stocks like the ones the fund held: the average move of stocks in the same sector and the same third by size (the value 13F filers held in them). It averages up to ${SKILL.quarters} quarters (at least ${SKILL.minQuarters}) and then pulls each fund's average toward zero by how noisy it is: a record built on a few volatile quarters keeps little of its average, a steady one keeps most. "Records that beat luck" counts funds whose average is at least ${SKILL.t} standard errors above zero; with no skill at all, about 2.3% of funds would get there by chance. The method follows Daniel, Grinblatt, Titman and Wermers (1997), without their value and momentum matches, and the luck studies of Fama and French (2010) and Barras, Scaillet and Wermers (2010).</p>
-    <h2>Did following these funds work?</h2>
-    <p>No. We tested lists like Discover's (most opened, 3%+ new bets, breadth, buying into weakness) from 2024 to 2025 against the S&amp;P 500 and against a random stock the same funds held. None beat the random stock by more than noise, and ranking funds by one year's results predicted nothing about the next (rank correlation −0.016). Quarterly 13F holdings arrive about 45 days late, and by then the market has read them too. Use this site to see who owns what, not to pick stocks.</p>
-    <h2>Open source</h2>
-    <p>This site is built from public data, rebuilt each day by GitHub Actions and served by Cloudflare. It has no accounts and no tracking.</p>
-    </div>` }));
-
   // Old addresses from the server-rendered site
-  for (const [from, to] of [['bets', '/#bets'], ['opened', '/#opened'], ['filings', '/'], ['following', '/'], ['coverage', '/methodology/'], ['developers', '/methodology/'], ['privacy', '/methodology/'], ['activity', '/'], ['record', '/methodology/'], ['bottlenecks', '/leopold/'], ['bottleneck', '/leopold/'], ['future', '/leopold/']]) {
+  for (const [from, to] of [['bets', '/#bets'], ['opened', '/#opened'], ['filings', '/'], ['following', '/'], ['methodology', '/'], ['coverage', '/'], ['developers', '/'], ['privacy', '/'], ['activity', '/'], ['record', '/'], ['bottlenecks', '/leopold/'], ['bottleneck', '/leopold/'], ['future', '/leopold/']]) {
     write(`${from}/index.html`, `<!doctype html><meta charset="utf-8"><title>Moved</title><link rel="canonical" href="${SITE}${to}"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=${to}"><a href="${to}">Moved here</a>`);
   }
   // Leopold: Situational Awareness LP, the fund most visitors come to check on, as a short read of its latest 13F.
@@ -339,7 +315,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     ...stocks.map(s => [s.security.label, `${BASE}/stocks/${s.slug}/`, 's', s.security.ticker, Math.round(s.value / 1e6)]),
   ];
   write('search.json', JSON.stringify(index));
-  const urls = ['/', '/funds/', '/stocks/', '/sectors/', '/leopold/', '/rankings/', '/methodology/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`)];
+  const urls = ['/', '/funds/', '/stocks/', '/sectors/', '/leopold/', '/rankings/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`)];
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
   mkdirSync(path.join(out, 'assets'), { recursive: true });
@@ -409,11 +385,11 @@ function table(columns, rows, show = 0) {
   return clip ? `<div class="hn-clip">${html}<button type="button" class="hn-more">Show ${int(rows.length - show)} more</button></div>` : html;
 }
 
-const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors'], ['/methodology/', 'How this works']];
+const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors']];
 // One colour per popular-fund card, for its monogram and its largest-position bar.
 const HUES = ['#00a35c', '#5b4cf0', '#ff7a1a', '#0ea5e9', '#e11d74', '#d4a106'];
 // The funds on Discover's Popular funds row, with the person readers know them by. Missing slugs are skipped.
-const POPULAR = [['situational-awareness', 'Leopold Aschenbrenner'], ['thiel-macro', 'Peter Thiel'], ['pershing-square', 'Bill Ackman'], ['berkshire-hathaway', 'Warren Buffett'], ['duquesne-family-office', 'Stanley Druckenmiller'], ['appaloosa', 'David Tepper']];
+const POPULAR = [['situational-awareness', 'Leopold Aschenbrenner'], ['thiel-macro', 'Peter Thiel'], ['pershing-square', 'Bill Ackman'], ['berkshire-hathaway', 'Greg Abel'], ['duquesne-family-office', 'Stanley Druckenmiller'], ['appaloosa', 'David Tepper']];
 function layout({ title, description, path: pagePath, current, body }) {
   const nav = NAV.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   const full = `${title} · Heavy Numbers`;
@@ -427,6 +403,6 @@ function layout({ title, description, path: pagePath, current, body }) {
 <nav class="hf-desktop-nav" aria-label="Main navigation">${nav}</nav>
 <details class="hf-mobile-menu"><summary aria-label="Navigation menu"><span>Menu</span><svg viewBox="0 0 24 16" fill="none" aria-hidden="true"><path d="M0 4h24M0 12h24" stroke="currentColor" stroke-width="1.5"/></svg></summary><nav aria-label="Mobile navigation">${nav}</nav></details></header>
 <main class="hf-main">${body}</main>
-<footer class="hf-footer"><span>Heavy Numbers · Data from SEC 13F filings. Not investment advice.</span><a href="/rankings/">Rankings</a><a href="/methodology/">How this works</a></footer></div></body></html>`;
+<footer class="hf-footer"><span>Heavy Numbers · Data from SEC 13F filings. Not investment advice.</span><a href="/rankings/">Rankings</a></footer></div></body></html>`;
 }
 
