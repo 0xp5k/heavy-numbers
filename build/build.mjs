@@ -18,6 +18,7 @@ import { stockSector, SECTORS } from './sectors.mjs';
 import { placeText } from './places.mjs';
 import { displayName as titleCase } from './names.mjs';
 import { renderSite } from './render.mjs';
+import { stakeFilings, capitalRaised } from './disclosures.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'out' }, cache: { type: 'string', default: '.cache' }, sets: { type: 'string', default: '10' }, live: { type: 'boolean', default: true } }, allowNegative: true });
@@ -361,10 +362,19 @@ const luck = shrinkSkill(pool);
 for (const fund of funds) fund.skill = skills.get(fund.cik) ?? null;
 log(`skill: ${pool.length} concentrated funds measured, ${luck.significant} beat their benchmark at t ≥ 2`);
 
+// Leopold's filings beyond the 13F: the adviser's 13D/13G stakes and its two funds' Form D raises. Optional.
+const LEOPOLD = { adviser: '0002045724', funds: ['0002038540', '0002048430'] };
+let leopold = null;
+try {
+  const stakes = (await stakeFilings(LEOPOLD.adviser)).map(s => ({ ...s, i: securityOf.get(s.cusip) ?? null }));
+  leopold = { stakes, raised: await capitalRaised(LEOPOLD.funds) };
+  log(`Leopold: ${stakes.length} 13D/13G stakes, ${leopold.raised.length} Form D funds`);
+} catch (error) { log('Leopold filings skipped:', error.message); }
+
 // 6. Pages
 rmSync(args.out, { recursive: true, force: true });
 mkdirSync(args.out, { recursive: true });
-const summary = renderSite({ out: args.out, period, prior, partial, priorFilers: reportsOf(prior).size, funds, stocks: [...byTicker.values()].filter(s => !s.etf), etfs: [...byTicker.values()].filter(s => s.etf && (s.holders.length >= ETF_PAGE_FILERS || s.concentratedHolders > 0)), sectors, securities, builtAt: new Date().toISOString(), dataSets: sets.map(s => s.file), benchmark: periods.slice(0, 4).map(q => benchmark.get(q) ?? null), firstPeriod: periods.at(-1), luck });
+const summary = renderSite({ out: args.out, period, prior, partial, priorFilers: reportsOf(prior).size, funds, stocks: [...byTicker.values()].filter(s => !s.etf), etfs: [...byTicker.values()].filter(s => s.etf && (s.holders.length >= ETF_PAGE_FILERS || s.concentratedHolders > 0)), sectors, securities, builtAt: new Date().toISOString(), dataSets: sets.map(s => s.file), benchmark: periods.slice(0, 4).map(q => benchmark.get(q) ?? null), firstPeriod: periods.at(-1), luck, leopold });
 log(`wrote ${summary.pages} pages, ${(summary.bytes / 2 ** 20).toFixed(0)} MB, to ${args.out}`);
 
 // --- helpers
