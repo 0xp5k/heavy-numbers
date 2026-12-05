@@ -6,6 +6,12 @@ const pad = cik => String(cik).padStart(10, '0');
 const tag = (xml, name) => xml.match(new RegExp(`<(?:\\w+:)?${name}>([^<]*)</`, 'i'))?.[1]?.trim() ?? '';
 const usDate = s => { const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[1]}-${m[2]}` : null; };
 const number = s => { const n = Number(String(s).replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
+/** The largest plain number among every <name> in the document, or null. */
+const most = (xml, names) => {
+  const all = names.flatMap(name => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}>([^<]*)</`, 'gi'))].map(m => number(m[1].trim())));
+  const ok = all.filter(n => n != null && n >= 0);
+  return ok.length ? Math.max(...ok) : null;
+};
 const folder = (cik, accession) => `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replace(/-/g, '')}/`;
 
 async function recent(cik) {
@@ -19,17 +25,19 @@ async function recent(cik) {
  * The latest Schedule 13D or 13G per company that the adviser filed: { issuer, cusip, shares, percent, asOf, filed,
  * form, url }, newest first. A 13D/13G names every company where the adviser's funds pass 5% of a class.
  */
-export async function stakeFilings(adviserCik) {
+export async function stakeFilings(adviserCik, since = '') {
   const latest = new Map();
   for (const f of await recent(adviserCik)) {
-    if (!/^SCHEDULE 13[DG]/.test(f.form)) continue;
+    if (!/^SCHEDULE 13[DG]/.test(f.form) || f.filed < since) continue;
     const xml = await secText(`${folder(adviserCik, f.accession)}primary_doc.xml`);
     if (!xml) continue;
     const cik = tag(xml, 'issuerCik') || tag(xml, 'issuerCIK');
-    if (!cik || latest.has(cik)) continue; // newest first, so the first filing per company is its latest
+    // Newest first, so the first filing per company is its latest. Filings by others about the adviser itself are skipped.
+    if (!cik || latest.has(cik) || Number(cik) === Number(adviserCik)) continue;
     const cusip = tag(xml, 'issuerCusipNumber') || tag(xml, 'issuerCUSIP');
-    const shares = number(tag(xml, 'aggregateAmountOwned') || tag(xml, 'reportingPersonBeneficiallyOwnedAggregateNumberOfShares'));
-    const percent = number(tag(xml, 'percentOfClass') || tag(xml, 'classPercent'));
+    // Each reporting person has its own cover row; the largest is the group's stake (a subsidiary may hold less).
+    const shares = most(xml, ['aggregateAmountOwned', 'reportingPersonBeneficiallyOwnedAggregateNumberOfShares']);
+    const percent = most(xml, ['percentOfClass', 'classPercent']);
     const asOf = usDate(tag(xml, 'dateOfEvent') || tag(xml, 'eventDateRequiresFilingThisStatement')) ?? f.filed;
     latest.set(cik, { issuer: tag(xml, 'issuerName'), cusip: cusip.toUpperCase(), shares, percent: percent == null ? null : percent / 100, asOf, filed: f.filed, form: f.form.replace('SCHEDULE ', ''), url: folder(adviserCik, f.accession) });
   }
