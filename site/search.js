@@ -1,4 +1,4 @@
-// Header search over /search.json: [name, path, kind ('f' fund | 's' stock), ticker, value in $M].
+// Header search over /search.json: [name, path, kind ('f' fund | 's' stock | 'e' ETF), ticker, value in $M].
 (() => {
   const box = document.querySelector('.hs-search');
   if (!box) return;
@@ -21,7 +21,7 @@
       hits.push([score, item.row]);
     }
     hits.sort((a, b) => b[0] - a[0]);
-    list.innerHTML = hits.length ? hits.slice(0, 12).map(([, r]) => `<a href="${r[1]}" role="option">${r[3] ? `<b class="hf-ticker">${esc(r[3])}</b>` : ''}${esc(r[0])}<span>${r[2] === 'f' ? 'Fund' : 'Stock'} · ${money(r[4])}</span></a>`).join('') : '<p>No fund or stock matches.</p>';
+    list.innerHTML = hits.length ? hits.slice(0, 12).map(([, r]) => `<a href="${r[1]}" role="option">${r[3] ? `<b class="hf-ticker">${esc(r[3])}</b>` : ''}${esc(r[0])}<span>${r[2] === 'f' ? 'Fund' : r[2] === 'e' ? 'ETF' : 'Stock'} · ${money(r[4])}</span></a>`).join('') : '<p>No fund or stock matches.</p>';
     list.hidden = false;
   }
   input.addEventListener('focus', () => load().then(render));
