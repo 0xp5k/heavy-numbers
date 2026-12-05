@@ -46,7 +46,7 @@ function change(h) {
   return `<span class="hf-badge ${cls}">${label}${amount}</span>`;
 }
 
-export function renderSite({ out, period, prior, partial, priorFilers, funds, stocks, sectors, securities, builtAt, dataSets, benchmark = [], firstPeriod = null, luck = null }) {
+export function renderSite({ out, period, prior, partial, priorFilers, funds, stocks, etfs = [], sectors, securities, builtAt, dataSets, benchmark = [], firstPeriod = null, luck = null }) {
   let pages = 0, bytes = 0;
   const write = (rel, html) => {
     const file = path.join(out, rel);
@@ -58,15 +58,16 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   };
   const Q = quarterLabel(period), P = quarterLabel(prior), SHOWN = Q;
   const fundHref = f => `/funds/${f.slug}/`;
-  const stockOf = new Map(stocks.map(s => [s.i, s]));
+  const stockOf = new Map([...stocks, ...etfs].map(s => [s.i, s]));
+  const pageHref = s => `/${s.etf ? 'etfs' : 'stocks'}/${s.slug}/`;
   const tv = s => s?.tv ? ` data-tv="${esc(s.tv)}"` : '';
   const stockCell = (i, sub = true) => {
     const s = securities[i], page = stockOf.get(i);
     const tag = s.ticker ? `<span class="hf-ticker">${esc(s.ticker)}</span>` : '';
-    const name = page ? `<a class="hf-name" href="/stocks/${page.slug}/">${esc(s.label)}</a>` : `<span class="hf-name">${esc(s.label)}</span>`;
+    const name = page ? `<a class="hf-name" href="${pageHref(page)}">${esc(s.label)}</a>` : `<span class="hf-name">${esc(s.label)}</span>`;
     return `${tag}${name}${sub ? `<span class="hf-subtext">${esc(s.title || s.kind || '')}</span>` : ''}`;
   };
-  const stockLink = s => `<span class="hf-ticker">${esc(s.security.ticker)}</span><a class="hf-name" href="/stocks/${s.slug}/">${esc(s.security.label)}</a>`;
+  const stockLink = s => `<span class="hf-ticker">${esc(s.security.ticker)}</span><a class="hf-name" href="${pageHref(s)}">${esc(s.security.label)}</a>`;
   const sectorName = new Map(sectors.map(s => [s.key, s.name]));
   const holdingRow = (h, n) => `<tr${tv(stockOf.get(h.i))}${n == null ? '' : ` data-n="${n}"`}><th>${stockCell(h.i, n == null)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td data-v="${changeRank(h).toFixed(4)}">${change(h)}</td></tr>`;
   /** A holding's group on a fund page: its stock's sector, funds and ETFs together, else Other. */
@@ -225,6 +226,27 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       ${holders > STOCK_ROWS ? `<p class="hf-caption">Showing the ${STOCK_ROWS} largest of ${int(holders)} holders.</p>` : ''}` }));
   }
 
+  // ETFs and listed funds: who holds them. Kept apart from Stocks, since an index fund is not a stock pick.
+  const etfsByHolders = [...etfs].sort((a, b) => b.holders.length - a.holders.length || b.value - a.value);
+  write('etfs/index.html', layout({ title: 'ETFs', path: '/etfs/', current: '/etfs/', description: `The ETFs and listed funds most held by 13F filers, from their latest filings.`, body: `
+    ${head(`13F holdings · ${Q}`, 'ETFs', date(period), `${int(etfs.length)} ETFs and listed funds. Search finds any of them.`)}
+    ${section(`The ${INDEX_ROWS} most held`, 'By number of 13F filers', table([['ETF or fund'], ['Filers', 1], ['Concentrated funds', 1], ['Value held', 1, 1]],
+      etfsByHolders.slice(0, INDEX_ROWS).map(s => `<tr${tv(s)}><th>${stockLink(s)}</th><td class="hf-numeric">${int(s.holders.length)}</td><td class="hf-numeric">${int(s.concentratedHolders)}</td><td class="hf-numeric hf-optional">${money(s.value)}</td></tr>`), 50))}
+    <p class="hf-caption">ETFs and funds show on fund pages and here, but not in the stock lists, sectors or rankings on Discover, since holding an index fund is not a stock pick. A fund's options on an ETF are listed on the fund's page.</p>` }));
+  for (const s of etfs) {
+    const holders = s.holders.length;
+    write(`etfs/${s.slug}/index.html`, layout({ title: `${s.security.label} (${s.security.ticker}) 13F holders, ${Q}`, path: `/etfs/${s.slug}/`, current: '/etfs/', description: `${int(holders)} 13F filers held ${s.security.label} (${s.security.ticker}) at ${date(period)}: who opened, added, cut and sold out.`, body: `
+      <a class="hf-back" href="/etfs/">← ETFs</a>
+      ${head(`${esc(s.security.ticker)} · ${s.security.kind === 'fund' ? 'Fund' : 'ETF'}`, s.security.label, date(period), '', 'hf-detailhead')}
+      ${stats([['13F filers holding', int(holders)], ['Concentrated funds holding', int(s.concentratedHolders)], ['Concentrated funds: opened · sold out', `${int(s.opened)} · ${int(s.soldOut)}`]])}
+      ${s.tv ? priceChart(s) : ''}
+      ${historySection(s.history, [['Filers holding', h => int(h.holders), h => h.holders], ['Concentrated funds', h => int(h.concentrated)], ['Value held', h => money(h.value)]], partial ? period : null)}
+      ${section('Holders', `By value held, from each filer's latest 13F`, table([['Fund'], ['% of fund', 1], ['Value', 1], ['Shares', 1, 1], [`Since ${P}`]],
+        s.holders.slice(0, STOCK_ROWS).map(h => `<tr><th><a class="hf-name" href="${fundHref(h.fund)}">${esc(h.fund.name)}</a>${h.fund.concentrated || !h.fund.current ? `<span class="hf-subtext">${[h.fund.concentrated && 'concentrated', !h.fund.current && `${quarterLabel(h.fund.period)} report`].filter(Boolean).join(' · ')}</span>` : ''}</th><td class="hf-numeric">${pct(h.weight, 2)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td>${change(h)}</td></tr>`), 25))}
+      ${holders > STOCK_ROWS ? `<p class="hf-caption">Showing the ${STOCK_ROWS} largest of ${int(holders)} holders.</p>` : ''}
+      <p class="hf-caption">Shares held outright only. Calls and puts on this ETF are listed on each fund's page.</p>` }));
+  }
+
   // Sectors
   write('sectors/index.html', layout({ title: 'Sectors', path: '/sectors/', current: '/sectors/', description: `Where concentrated funds' stock money sat in ${Q}.`, body: `
     ${head(`Sectors · ${Q}`, 'Sectors', date(period), `${int(concentratedWithPrior.length)} concentrated funds that filed both quarters${soFar}`)}
@@ -250,7 +272,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     if (!c) return '<span class="hf-muted">—</span>';
     const x = securities[c.i], page = stockOf.get(c.i);
     const tag = x.ticker ? `<span class="hf-ticker">${esc(x.ticker)}</span>` : '';
-    const name = page ? `<a class="hf-position" href="/stocks/${page.slug}/">${esc(x.label)}</a>` : `<span class="hf-position">${esc(x.label)}</span>`;
+    const name = page ? `<a class="hf-position" href="${pageHref(page)}">${esc(x.label)}</a>` : `<span class="hf-position">${esc(x.label)}</span>`;
     return `${tag}${name}`;
   };
   const rankRow = (f, n) => `<tr><td class="hf-numeric hf-muted">${n + 1}</td><th><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a></th>
@@ -279,7 +301,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   const salp = funds.find(f => f.slug === 'situational-awareness');
   if (salp) {
     const f = salp, FQ = quarterLabel(f.period), FP = quarterLabel(priorQuarter(f.period));
-    const label = i => { const s = stockOf.get(i), x = securities[i]; const text = x?.ticker ? `${x.ticker} (${x.label})` : x?.label ?? ''; return s ? `<a class="hf-inline-link" href="/stocks/${s.slug}/">${esc(text)}</a>` : esc(text); };
+    const label = i => { const s = stockOf.get(i), x = securities[i]; const text = x?.ticker ? `${x.ticker} (${x.label})` : x?.label ?? ''; return s ? `<a class="hf-inline-link" href="${pageHref(s)}">${esc(text)}</a>` : esc(text); };
     const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
     const opened = f.holdings.filter(h => h.change === 'new'), added = f.holdings.filter(h => h.change === 'added'), cut = f.holdings.filter(h => h.change === 'cut');
     const top = f.holdings[0];
@@ -313,9 +335,10 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   const index = [
     ...funds.map(f => [f.name, BASE + fundHref(f), 'f', '', Math.round(f.total / 1e6)]),
     ...stocks.map(s => [s.security.label, `${BASE}/stocks/${s.slug}/`, 's', s.security.ticker, Math.round(s.value / 1e6)]),
+    ...etfs.map(s => [s.security.label, `${BASE}/etfs/${s.slug}/`, 'e', s.security.ticker, Math.round(s.value / 1e6)]),
   ];
   write('search.json', JSON.stringify(index));
-  const urls = ['/', '/funds/', '/stocks/', '/sectors/', '/leopold/', '/rankings/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`)];
+  const urls = ['/', '/funds/', '/stocks/', '/etfs/', '/sectors/', '/leopold/', '/rankings/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`), ...etfs.map(s => `/etfs/${s.slug}/`)];
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
   mkdirSync(path.join(out, 'assets'), { recursive: true });
@@ -385,7 +408,7 @@ function table(columns, rows, show = 0) {
   return clip ? `<div class="hn-clip">${html}<button type="button" class="hn-more">Show ${int(rows.length - show)} more</button></div>` : html;
 }
 
-const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/sectors/', 'Sectors']];
+const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/etfs/', 'ETFs'], ['/sectors/', 'Sectors']];
 // One colour per popular-fund card, for its monogram and its largest-position bar.
 const HUES = ['#00a35c', '#5b4cf0', '#ff7a1a', '#0ea5e9', '#e11d74', '#d4a106'];
 // The funds on Discover's Popular funds row, with the person readers know them by. Missing slugs are skipped.

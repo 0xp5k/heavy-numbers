@@ -73,6 +73,9 @@ for (const s of securities) {
   s.label = entry?.name ? titleCase(entry.name) : titleCase(s.name);
 }
 const isStock = s => s.kind === 'stock' || s.kind === 'adr';
+// ETFs and listed funds get pages too, but stay out of the stock lists, sectors and skill: they are not stock picks.
+const isEtf = s => s.kind === 'etp' || s.kind === 'fund';
+const hasPage = s => isStock(s) || (isEtf(s) && !!s.ticker);
 const isConcentrated = book => {
   if (book.report.confidential || book.total < CONCENTRATED.minValueUsd) return false;
   const n = book.positions.size;
@@ -153,7 +156,7 @@ for (const p of [...periods].reverse()) {
       book.concentrated = isConcentrated(book);
       remember(fundHistory, cik, p, { value: book.total, positions: book.positions.size, opened: prev ? book.positions.size - pairs.size : null, sold: prev ? [...prev.positions.keys()].filter(j => !kept.has(j)).length : null });
       for (const [i, held] of book.positions) {
-        if (!isStock(securities[i])) continue;
+        if (!hasPage(securities[i])) continue;
         let h = stockHistory.get(i)?.get(p);
         if (!h) remember(stockHistory, i, p, h = { holders: 0, concentrated: 0, value: 0 });
         h.holders++; h.value += held.value; if (book.concentrated) h.concentrated++;
@@ -262,12 +265,12 @@ for (const fund of funds) for (const s of fund.sold) s.gone = fund.current ? gon
 const stocks = new Map(); // idx → stock
 const stockFor = i => {
   let stock = stocks.get(i);
-  if (!stock) stocks.set(i, stock = { i, security: securities[i], holders: [], value: 0, concentratedHolders: 0, opened: 0, soldOut: 0, bigBets: 0, priorHolders: priorAll.get(i) ?? 0 });
+  if (!stock) stocks.set(i, stock = { i, security: securities[i], etf: isEtf(securities[i]), holders: [], value: 0, concentratedHolders: 0, opened: 0, soldOut: 0, bigBets: 0, priorHolders: priorAll.get(i) ?? 0 });
   return stock;
 };
 for (const fund of funds) {
   for (const h of fund.holdings) {
-    if (!isStock(securities[h.i])) continue;
+    if (!hasPage(securities[h.i])) continue;
     const stock = stockFor(h.i);
     stock.holders.push({ fund, ...h });
     stock.value += h.value;
@@ -275,7 +278,7 @@ for (const fund of funds) {
     stock.concentratedHolders++;
     if (fund.current && h.change === 'new') { stock.opened++; if (h.weight >= BIG_BET) stock.bigBets++; }
   }
-  if (fund.concentrated && fund.current) for (const s of fund.sold) if (isStock(securities[s.i]) && !s.gone) stockFor(s.i).soldOut++;
+  if (fund.concentrated && fund.current) for (const s of fund.sold) if (hasPage(securities[s.i]) && !s.gone) stockFor(s.i).soldOut++;
 }
 for (const [j, i] of successor) if (stocks.has(i)) stocks.get(i).priorHolders += priorAll.get(j) ?? 0;
 // New to 13F filings this quarter (an IPO or a spin-off): no filer held it a quarter before, so it is not
@@ -288,7 +291,7 @@ for (const stock of stocks.values()) {
 // One page per ticker: the share class most funds hold.
 const byTicker = new Map();
 for (const stock of stocks.values()) {
-  const t = stock.security.ticker;
+  const t = stock.security.ticker && `${stock.etf ? 'etf' : 'stock'}:${stock.security.ticker}`;
   if (!t) continue;
   const other = byTicker.get(t);
   if (!other || stock.holders.length > other.holders.length) byTicker.set(t, stock);
@@ -296,7 +299,7 @@ for (const stock of stocks.values()) {
 // Filers still reporting a ticker's other CUSIP (the one before a reorganization, or the ADR beside the
 // ordinary shares) are listed on its page too, once per filer.
 for (const stock of stocks.values()) {
-  const main = stock.security.ticker ? byTicker.get(stock.security.ticker) : null;
+  const main = stock.security.ticker ? byTicker.get(`${stock.etf ? 'etf' : 'stock'}:${stock.security.ticker}`) : null;
   if (!main || main === stock) continue;
   const mine = new Map(main.holders.map(h => [h.fund, h]));
   for (const h of stock.holders) {
@@ -312,7 +315,7 @@ for (const stock of stocks.values()) {
   });
   main.holders.sort((a, b) => b.value - a.value);
 }
-for (const [ticker, stock] of byTicker) stock.slug = ticker.toLowerCase();
+for (const stock of byTicker.values()) stock.slug = stock.security.ticker.toLowerCase();
 
 // 5. Sectors, from each issuer's SEC industry code
 const tickers = await fetchTickers();
@@ -324,11 +327,11 @@ for (const stock of byTicker.values()) {
   // TradingView's delayed quote and chart, for Nasdaq and NYSE listings.
   const exchange = { Nasdaq: 'NASDAQ', NYSE: 'NYSE' }[stock.issuer?.exchange];
   stock.tv = exchange ? `${exchange}:${stock.security.ticker.replace('-', '.')}` : null;
-  if (stock.issuer && (stock.concentratedHolders > 0 || stock.holders.length >= 20)) sectorCiks.push(stock.issuer.cik);
+  if (!stock.etf && stock.issuer && (stock.concentratedHolders > 0 || stock.holders.length >= 20)) sectorCiks.push(stock.issuer.cik);
 }
 const fetched = await fillSic(sectorCiks, sic);
 if (fetched) { log(`SIC codes: fetched ${fetched}`); writeFileSync(sicFile, JSON.stringify(sortKeys(sic)) + '\n'); }
-for (const stock of stocks.values()) stock.sector = stockSector({ ticker: stock.security.ticker, sic: stock.issuer ? sic[stock.issuer.cik] : null });
+for (const stock of stocks.values()) stock.sector = stock.etf ? null : stockSector({ ticker: stock.security.ticker, sic: stock.issuer ? sic[stock.issuer.cik] : null });
 
 // Sector shares of the concentrated funds' stock money, now and a quarter before (same funds).
 const sectors = SECTORS.map(s => ({ ...s, now: 0, before: 0, opened: 0, soldOut: 0, stocks: [] }));
@@ -340,7 +343,7 @@ for (const fund of current) {
   for (const [i, was] of books.get(prior).get(fund.cik).positions) if (isStock(securities[i])) sectorOfIdx(i).before += was.value;
   for (const s of fund.sold) if (isStock(securities[s.i]) && !s.gone) sectorOfIdx(s.i).soldOut++;
 }
-for (const stock of byTicker.values()) if (stock.concentratedHolders) sectorOf.get(stock.sector).stocks.push(stock);
+for (const stock of byTicker.values()) if (stock.concentratedHolders && !stock.etf) sectorOf.get(stock.sector).stocks.push(stock);
 for (const s of sectors) s.stocks.sort((a, b) => b.concentratedHolders - a.concentratedHolders || b.value - a.value);
 
 // Skill: each fund's quarterly return over stocks of the same sector and size, averaged and shrunk for luck.
@@ -358,7 +361,7 @@ log(`skill: ${pool.length} concentrated funds measured, ${luck.significant} beat
 // 6. Pages
 rmSync(args.out, { recursive: true, force: true });
 mkdirSync(args.out, { recursive: true });
-const summary = renderSite({ out: args.out, period, prior, partial, priorFilers: reportsOf(prior).size, funds, stocks: [...byTicker.values()], sectors, securities, builtAt: new Date().toISOString(), dataSets: sets.map(s => s.file), benchmark: periods.slice(0, 4).map(q => benchmark.get(q) ?? null), firstPeriod: periods.at(-1), luck });
+const summary = renderSite({ out: args.out, period, prior, partial, priorFilers: reportsOf(prior).size, funds, stocks: [...byTicker.values()].filter(s => !s.etf), etfs: [...byTicker.values()].filter(s => s.etf), sectors, securities, builtAt: new Date().toISOString(), dataSets: sets.map(s => s.file), benchmark: periods.slice(0, 4).map(q => benchmark.get(q) ?? null), firstPeriod: periods.at(-1), luck });
 log(`wrote ${summary.pages} pages, ${(summary.bytes / 2 ** 20).toFixed(0)} MB, to ${args.out}`);
 
 // --- helpers
