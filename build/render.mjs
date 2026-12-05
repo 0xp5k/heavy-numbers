@@ -13,7 +13,6 @@ const BASE = (process.env.BASE_PATH || '').replace(/\/$/, '');
 /** Root-relative links and assets in a page, moved under BASE. Canonical URLs already carry it through SITE. */
 const based = html => BASE ? html.replace(/(href|src|content)="\/(?!\/)/g, `$1="${BASE}/`).replace(/url=\/(?!\/)/g, `url=${BASE}/`) : html;
 // The repository this build runs in, so the source links follow it when the account or repository is renamed.
-const REPO = `https://github.com/${process.env.GITHUB_REPOSITORY || 'p11y/heavy-numbers'}`;
 // The chart's colors: site.css's --ink, --text-primary, --text-body, --text-tertiary and --data-1.
 const COLORS = { ink: [17, 17, 17], textPrimary: [17, 17, 17], textBody: [42, 41, 38], textTertiary: [102, 99, 93], data1: [17, 17, 17] };
 const rgba = (token, alpha = 1) => `rgba(${COLORS[token].join(', ')}, ${alpha})`;
@@ -293,7 +292,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     <h2>Did following these funds work?</h2>
     <p>No. We tested lists like Discover's (most opened, 3%+ new bets, breadth, buying into weakness) from 2024 to 2025 against the S&amp;P 500 and against a random stock the same funds held. None beat the random stock by more than noise, and ranking funds by one year's results predicted nothing about the next (rank correlation −0.016). Quarterly 13F holdings arrive about 45 days late, and by then the market has read them too. Use this site to see who owns what, not to pick stocks.</p>
     <h2>Open source</h2>
-    <p>This site is built from public data by <a class="hf-inline-link" href="${REPO}">code on GitHub</a>, rebuilt each day by GitHub Actions and served by Cloudflare. It has no accounts and no tracking.</p>
+    <p>This site is built from public data, rebuilt each day by GitHub Actions and served by Cloudflare. It has no accounts and no tracking.</p>
     </div>` }));
 
   // Old addresses from the server-rendered site
@@ -428,6 +427,6 @@ function layout({ title, description, path: pagePath, current, body }) {
 <nav class="hf-desktop-nav" aria-label="Main navigation">${nav}</nav>
 <details class="hf-mobile-menu"><summary aria-label="Navigation menu"><span>Menu</span><svg viewBox="0 0 24 16" fill="none" aria-hidden="true"><path d="M0 4h24M0 12h24" stroke="currentColor" stroke-width="1.5"/></svg></summary><nav aria-label="Mobile navigation">${nav}</nav></details></header>
 <main class="hf-main">${body}</main>
-<footer class="hf-footer"><span>Heavy Numbers · Data from SEC 13F filings. Not investment advice.</span><a href="/rankings/">Rankings</a><a href="/methodology/">How this works</a><a href="${REPO}">Source on GitHub ↗</a></footer></div></body></html>`;
+<footer class="hf-footer"><span>Heavy Numbers · Data from SEC 13F filings. Not investment advice.</span><a href="/rankings/">Rankings</a><a href="/methodology/">How this works</a></footer></div></body></html>`;
 }
 
