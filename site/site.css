@@ -1,12 +1,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800;900&display=swap');
-/* Palette: the only place CSS color literals live. Ink on white, the site's warm neutrals for everything quiet, and colour only for direction: Okabe-Ito blue for bought or added, Okabe-Ito vermillion (deepened one step for small text) for cut or sold. */
+/* Palette: the only place CSS color literals live (the popular-fund hues sit in render.mjs). Ink on white with warm neutrals, money green as the brand accent, bright green for gains and red for drops. A change always carries its sign and an arrow too, so colour is never the only cue. */
 :root{color-scheme:light;
 --ink:#111111;--paper:#ffffff;--surface:#f5f3ef;--sunken:#faf9f7;--raised:#f5f3ef;--overlay:#ffffff;
 --line-subtle:#f0eeea;--line:#e8e5df;--line-strong:#cecac2;
 --text-primary:#111111;--text-body:#2a2926;--text-secondary:#4a4843;--text-tertiary:#66635d;--text-faint:#8c8982;
 --data-1:#111111;--data-2:#66635d;--data-3:#cecac2;--data-4:#e8e5df;--data-ink:#111111;
---up:#0072b2;--up-tint:#e6f1f8;--down:#b54f00;--down-fill:#d55e00;--down-tint:#fbeee5;
---danger:#b54f00;--danger-line:#e8c3a8;--danger-surface:#fbeee5;
+--up:#008a45;--up-fill:#00b35f;--up-tint:#e3f7ec;--down:#d92d20;--down-fill:#f04438;--down-tint:#fdecea;
+--acc:#00a35c;--acc-text:#007a45;--acc-tint:#e8f8ef;
+--danger:#d92d20;--danger-line:#f5b5ae;--danger-surface:#fdecea;
 --bg:var(--paper);--panel:var(--paper);--text:var(--text-primary);--muted:var(--text-tertiary);--accent:var(--ink);
 --font:'Public Sans',system-ui,-apple-system,sans-serif}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}a{color:inherit;text-decoration:none}button,input,select{font:inherit}button,a,input,select,summary{-webkit-tap-highlight-color:transparent}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--text-body);outline-offset:4px}button{cursor:pointer}button:disabled{cursor:default;opacity:.35}h1,h2,h3,p{margin:0}button,input,select{color:inherit}::selection{background:var(--ink);color:var(--paper)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -185,3 +186,35 @@ body{font-feature-settings:normal}
 .hn-brief li:last-child{border-bottom:0}
 @media(max-width:1050px){.hf-cardbottom>span:first-child{display:inline}}
 @media(max-width:760px){.hf-fundcard{display:block}.hf-cardvalue{text-align:left;margin:12px 0}.hf-cardvalue>span{margin-top:6px;font-size:13px}.hf-cardbottom{display:flex;gap:10px;max-width:none;border-top:1px solid var(--line-subtle);padding-top:10px}}
+
+/* Money green: the brand accent, and green or red on every change. */
+.hn-up,.hn-down{font-weight:700;white-space:nowrap}
+.hn-up{color:var(--up)}
+.hn-down{color:var(--down)}
+.hn-up::before,.hn-down::before,.hf-increased::before,.hf-new::before,.hf-reduced::before{font-size:.7em;margin-right:4px;vertical-align:.1em}
+.hn-up::before,.hf-increased::before,.hf-new::before{content:'▲'}
+.hn-down::before,.hf-reduced::before{content:'▼'}
+.hf-increased,.hf-new{color:var(--up);background:var(--up-tint);border-radius:999px;padding:3px 10px;font-weight:700}
+.hf-reduced{color:var(--down);background:var(--down-tint);border-radius:999px;padding:3px 10px;font-weight:700}
+.hf-stats strong small .hn-up,.hf-stats strong small .hn-down,.hf-stats strong small .hn-flat{font-size:17px;display:inline;margin:0}
+.hf-stats strong small .hn-up{color:var(--up)}.hf-stats strong small .hn-down{color:var(--down)}.hf-stats strong small .hn-flat{color:var(--text-tertiary)}
+.hf-mark{fill:var(--acc)}
+.hf-desktop-nav a[aria-current]{color:var(--acc-text);box-shadow:inset 0 -3px 0 var(--acc)}
+.hf-mobile-menu nav a[aria-current]{color:var(--acc-text)}
+.hf-inline-link,.hn-brief a{color:var(--acc-text);text-decoration-color:var(--acc)}
+.hf-eyebrow{color:var(--acc-text)}
+.hs-search input:focus{box-shadow:0 0 0 2px var(--acc)}
+.hn-more{color:var(--acc-text)}
+.hn-switch button[aria-pressed=true]{background:var(--acc);color:var(--paper)}
+.hf-pagehead{position:relative}
+.hf-pagehead::before{content:'';position:absolute;z-index:-1;left:50%;top:0;bottom:-180px;width:100vw;transform:translateX(-50%);background:linear-gradient(var(--acc-tint),var(--paper));pointer-events:none}
+.hf-main{position:relative;z-index:0}
+.hf-fundcard:first-child{background:var(--acc-tint);border-color:var(--acc)}
+.hf-fundcard:hover{border-color:var(--acc);background:var(--acc-tint)}
+.hf-fundcard:first-child .hf-cardvalue{color:var(--acc-text)}
+.hn-strip .hn-seg0,.hn-gpct .hn-bar{background:var(--acc)}
+.hf-cardtop>span:first-child{display:inline-flex;align-items:center;gap:10px}
+.hn-avatar{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--hue,var(--acc));color:var(--paper);font:800 13px var(--font);letter-spacing:.02em;flex-shrink:0}
+.hn-cardbar{height:6px;border-radius:3px;background:var(--line-subtle);margin-top:10px;overflow:hidden}
+.hn-cardbar i{display:block;height:100%;background:var(--hue,var(--acc));border-radius:3px}
+.hf-detailhead::before{top:-60px}
