@@ -8,7 +8,7 @@
 - **Funds** (`/funds/<name>/`): each filer's latest holdings with what changed since the quarter before, and its last four quarters.
 - **Stocks** (`/stocks/<ticker>/`): who holds each stock and what they did, its last four quarters of 13F holders, and a delayed TradingView price chart. Hovering a stock row anywhere shows its delayed price.
 - **Leopold** (`/leopold/`): Leopold Aschenbrenner's Situational Awareness LP, its latest 13F in plain words, with holdings, options and what it sold.
-- **Sectors**, **Rankings**, **How this works**, and search over every fund and stock.
+- **Sectors**, **Rankings**, and search over every fund and stock.
 
 ## Build it
 
