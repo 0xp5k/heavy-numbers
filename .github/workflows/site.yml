@@ -1,6 +1,6 @@
 # Rebuilds the site every day from SEC's quarterly 13F data sets and the 13F filings made since, and
-# publishes it to GitHub Pages and, when CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set, to
-# Cloudflare (wrangler.jsonc). Needs a repository secret SEC_USER_AGENT ("Name you@example.com");
+# publishes it to Cloudflare Workers static assets (wrangler.jsonc). Needs repository secrets
+# SEC_USER_AGENT ("Name you@example.com"), CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID;
 # OPENFIGI_API_KEY is optional and speeds up ticker lookups.
 name: Site
 
@@ -13,8 +13,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
   actions: write # to re-enable this workflow below
 
 concurrency:
@@ -55,9 +53,6 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           OPENFIGI_API_KEY: ${{ secrets.OPENFIGI_API_KEY }}
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: out
       # Cloudflare's free plan takes at most 20,000 files and 25 MiB per file.
       - name: Check Cloudflare limits
         run: |
@@ -67,24 +62,11 @@ jobs:
           if [ "$files" -gt 18500 ]; then echo "::warning::$files files, close to Cloudflare's free limit of 20,000"; fi
           big=$(find out -type f -size +25M)
           if [ -n "$big" ]; then echo "::error::Files over 25 MiB: $big"; exit 1; fi
-      # Until heavynumbers.com points at Cloudflare, a failed Cloudflare deploy mustn't stop GitHub Pages'.
       - name: Deploy to Cloudflare
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        continue-on-error: true
         run: npx --yes wrangler@4 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
       # GitHub switches off scheduled workflows in a public repository after 60 days without a commit.
       # Enabling the workflow again resets that clock, so the daily rebuild keeps running.
       - if: github.event_name == 'schedule'
