@@ -1,6 +1,6 @@
 # Heavy Numbers
 
-[heavynumbers.com](https://heavynumbers.com) shows what investment funds hold, from the Form 13F filings they make with the SEC each quarter: which stocks concentrated funds opened, bet big on and sold out, every filer's holdings, and every stock's holders. It is free, has no accounts or tracking, and runs on GitHub alone: GitHub Actions rebuilds it every day and GitHub Pages serves it.
+[heavynumbers.com](https://heavynumbers.com) shows what investment funds hold, from the Form 13F filings they make with the SEC each quarter: which stocks concentrated funds opened, bet big on and sold out, every filer's holdings, and every stock's holders. It is free, has no accounts or tracking, and GitHub Actions rebuilds it every day and Cloudflare serves it.
 
 ## What's on the site
 
@@ -25,14 +25,14 @@ SEC asks every automated client to identify itself with a name and contact email
 2. `build/live.mjs` reads every 13F filed on EDGAR since the newest data set closed, so new filings appear the day after they're made. Parsed filings are cached between runs.
 3. `build/model.mjs` builds each filer's report for a quarter (latest original or restatement, plus later new-holdings amendments), fixes filings made in thousands of dollars and single lines valued 50 times off every other filer's price (pence, agorot), drops options filed as share positions, pairs positions across quarters and detects stock splits.
 4. `build/build.mjs` picks the newest quarter with at least 1,000 filers. While that quarter is still being filed, a filer that hasn't filed it yet shows its report for the quarter before, and Discover reads only the funds that have. It labels securities from `data/security-reference.json` plus [OpenFIGI](https://www.openfigi.com/) for new CUSIPs (with reviewed fixes in `data/security-overrides.json`), merges filers that moved to a new CIK (`data/manager-continuity.json`), gets sectors from SEC industry codes (`build/sectors.mjs`), and keeps four quarters of history.
-5. `build/render.mjs` writes about 16,000 pages (about 700 MB, inside GitHub Pages' 1 GB limit) using `site/`.
+5. `build/render.mjs` writes about 16,000 pages (about 840 MB, inside Cloudflare's free limit of 20,000 files) using `site/`.
 
 ## Run your own copy
 
-1. Fork the repository. Under Settings → Pages, set Source to **GitHub Actions**.
-2. Under Settings → Secrets and variables → Actions, add `SEC_USER_AGENT`. `OPENFIGI_API_KEY` is optional and speeds up ticker lookups.
-3. Run the **Site** workflow once by hand; after that it runs daily.
-4. For a custom domain, add it under Settings → Pages and point DNS at GitHub Pages. The build reads the address from `actions/configure-pages`, so links work on `<user>.github.io/<repo>` and on a domain.
+1. Fork the repository and change `name` in `wrangler.jsonc` if you like.
+2. Under Settings → Secrets and variables → Actions, add `SEC_USER_AGENT`, plus `CLOUDFLARE_API_TOKEN` (from Cloudflare's "Edit Cloudflare Workers" token template) and `CLOUDFLARE_ACCOUNT_ID`. `OPENFIGI_API_KEY` is optional and speeds up ticker lookups.
+3. Run the **Site** workflow once by hand; after that it runs daily. The site appears at `<name>.<your-subdomain>.workers.dev`.
+4. For a custom domain, add it to the Worker under Domains & Routes in Cloudflare, and set the `SITE_URL` environment variable on the build step to its address.
 
 ## What it is not
 

@@ -293,7 +293,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     <h2>Did following these funds work?</h2>
     <p>No. We tested lists like Discover's (most opened, 3%+ new bets, breadth, buying into weakness) from 2024 to 2025 against the S&amp;P 500 and against a random stock the same funds held. None beat the random stock by more than noise, and ranking funds by one year's results predicted nothing about the next (rank correlation −0.016). Quarterly 13F holdings arrive about 45 days late, and by then the market has read them too. Use this site to see who owns what, not to pick stocks.</p>
     <h2>Open source</h2>
-    <p>This site is built from public data by <a class="hf-inline-link" href="${REPO}">code on GitHub</a>, rebuilt each day by GitHub Actions and served by GitHub Pages. It has no accounts and no tracking.</p>
+    <p>This site is built from public data by <a class="hf-inline-link" href="${REPO}">code on GitHub</a>, rebuilt each day by GitHub Actions and served by Cloudflare. It has no accounts and no tracking.</p>
     </div>` }));
 
   // Old addresses from the server-rendered site
