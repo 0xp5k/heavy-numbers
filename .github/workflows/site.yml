@@ -67,8 +67,10 @@ jobs:
           if [ "$files" -gt 18500 ]; then echo "::warning::$files files, close to Cloudflare's free limit of 20,000"; fi
           big=$(find out -type f -size +25M)
           if [ -n "$big" ]; then echo "::error::Files over 25 MiB: $big"; exit 1; fi
+      # Until heavynumbers.com points at Cloudflare, a failed Cloudflare deploy mustn't stop GitHub Pages'.
       - name: Deploy to Cloudflare
         if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        continue-on-error: true
         run: npx --yes wrangler@4 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
