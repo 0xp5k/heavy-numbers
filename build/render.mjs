@@ -67,6 +67,8 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     const name = page ? `<a class="hf-name" href="${pageHref(page)}">${esc(s.label)}</a>` : `<span class="hf-name">${esc(s.label)}</span>`;
     return `${tag}${name}${sub ? `<span class="hf-subtext">${esc(s.title || s.kind || '')}</span>` : ''}`;
   };
+  /** A stock as "TICKER (Name)", linked to its page when it has one, for use inside sentences. */
+  const label = i => { const s = stockOf.get(i), x = securities[i]; const text = x?.ticker ? `${x.ticker} (${x.label})` : x?.label ?? ''; return s ? `<a class="hf-inline-link" href="${pageHref(s)}">${esc(text)}</a>` : esc(text); };
   const stockLink = s => `<span class="hf-ticker">${esc(s.security.ticker)}</span><a class="hf-name" href="${pageHref(s)}">${esc(s.security.label)}</a>`;
   const sectorName = new Map(sectors.map(s => [s.key, s.name]));
   const holdingRow = (h, n) => `<tr${tv(stockOf.get(h.i))}${n == null ? '' : ` data-n="${n}"`}><th>${stockCell(h.i, n == null)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td data-v="${changeRank(h).toFixed(4)}">${change(h)}</td></tr>`;
@@ -200,6 +202,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       ${stats([['Reported value', money(f.total) + (f.priorTotal ? ` <small>${tone(f.total / f.priorTotal - 1, 0)}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
       ${holdingsSection(f, P)}
       ${optionsSection(f)}
+      ${stakesSection(f, f.stakes, label)}
       ${f.sold.length ? `<details class="hn-fold"><summary><h2>Sold out <span>${int(f.sold.length)}</span></h2><span>Held at ${esc(date(prior))}, gone at ${esc(date(period))}</span></summary>${table([['Stock'], [`% of fund in ${P}`, 1], [`Value in ${P}`, 1]],
         f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th>${stockCell(s.i)}${s.gone ? '<span class="hf-subtext">Merged away or delisted</span>' : ''}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10)}</details>` : ''}
       ${contributorsSection(f)}
@@ -301,7 +304,6 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   const salp = funds.find(f => f.slug === 'situational-awareness');
   if (salp) {
     const f = salp, FQ = quarterLabel(f.period), FP = quarterLabel(priorQuarter(f.period));
-    const label = i => { const s = stockOf.get(i), x = securities[i]; const text = x?.ticker ? `${x.ticker} (${x.label})` : x?.label ?? ''; return s ? `<a class="hf-inline-link" href="${pageHref(s)}">${esc(text)}</a>` : esc(text); };
     const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
     const opened = f.holdings.filter(h => h.change === 'new'), added = f.holdings.filter(h => h.change === 'added'), cut = f.holdings.filter(h => h.change === 'cut');
     const top = f.holdings[0];
@@ -325,7 +327,8 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       <section id="brief"><div class="hf-tabletop"><h2>The quarter in brief</h2><span>From the ${FQ} filing</span></div><ul class="hn-brief">${brief.map(b => `<li>${b}</li>`).join('')}</ul></section>
       ${section('Holdings', 'Largest first', flat, 'holdings')}
       ${optionsSection(f)}
-      ${beyond13F(f, leopold, label)}
+      ${stakesSection(f, f.stakes, label)}
+      ${raisedSection(leopold?.raised)}
       ${f.sold.length ? section('Sold out', `Held at ${date(priorQuarter(f.period))}, gone at ${date(f.period)}`, table([['Stock'], [`% of fund in ${FP}`, 1], [`Value in ${FP}`, 1]], f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th>${stockCell(s.i, false)}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10), 'sold') : ''}
       ${historySection(f.history, [['Reported value', h => money(h.value), h => h.value], ['Positions', h => int(h.positions)], ['Return from holdings', h => h.ret == null ? '—' : tone(h.ret)]])}
       <p class="hf-caption">A 13F shows a fund's US-listed share and option positions at a quarter end, filed up to 45 days later. It leaves out shorts and options the fund sold. This page rebuilds every day, so a new filing shows up the next morning. <a class="hf-inline-link" href="${fundHref(f)}">Full fund page</a>.</p>` }));
@@ -352,25 +355,29 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
 }
 
 /**
- * Leopold's filings beyond the 13F: 13D/13G stakes (5%+ of a company) and Form D money raised. Flags a stake whose
- * 13D/13G, dated at or after the 13F's quarter end, counts more shares than the 13F lists for that company.
+ * A fund's latest Schedule 13D/13G per company (stakes near or over 5%), beyond its 13F. Flags a stake whose filing,
+ * dated on the 13F's quarter end, counts more shares than the 13F lists for that company, counting calls.
  */
-function beyond13F(f, leopold, label) {
-  if (!leopold || (!leopold.stakes.length && !leopold.raised.length)) return '';
+function stakesSection(f, stakes, label) {
+  if (!stakes?.length) return '';
   const held = new Map();
   for (const h of f.holdings) held.set(h.i, (held.get(h.i) ?? 0) + h.shares);
   for (const o of f.options) if (o.i != null && o.kind === 'call') held.set(o.i, (held.get(o.i) ?? 0) + o.shares);
   const name = s => s.i != null ? label(s.i) : esc(s.issuer);
-  const gaps = leopold.stakes.filter(s => s.i != null && s.shares && s.asOf === f.period && s.shares > 1.05 * (held.get(s.i) ?? 0));
+  const gaps = stakes.filter(s => s.i != null && s.shares && s.asOf === f.period && s.shares > 1.05 * (held.get(s.i) ?? 0));
   const notes = gaps.map(s => `<li>The fund's ${esc(s.form)} on ${name(s)} counts ${int(s.shares)} shares on ${date(s.asOf)}, but its 13F for the same day lists ${held.get(s.i) ? `only ${int(held.get(s.i))}, counting calls` : 'none'}. The two filings don't match, so the 13F may be leaving part of the position out.</li>`);
-  const stakeRows = leopold.stakes.map(s => `<tr><th>${name(s)}</th><td class="hf-numeric">${s.percent == null ? '—' : pct(s.percent)}${s.percent != null && s.percent < 0.05 ? ' <small class="hf-muted">under 5%, last report</small>' : ''}</td><td class="hf-numeric">${s.shares == null ? '—' : int(s.shares)}</td><td>${date(s.asOf)}</td><td><a class="hf-inline-link" href="${s.url}" rel="noreferrer">${esc(s.form)} ↗</a></td></tr>`);
-  const raisedRows = leopold.raised.map(r => `<tr><th>${esc(r.name)}</th><td class="hf-numeric">${money(r.raised)}</td><td class="hf-numeric">${r.investors == null ? '—' : int(r.investors)}</td><td><a class="hf-inline-link" href="${r.url}" rel="noreferrer">Form D, ${date(r.filed)} ↗</a></td></tr>`);
-  const caption = `<p class="hf-caption">A fund files a Schedule 13D or 13G when it owns more than 5% of a company's shares, and amends it as the stake changes. These count shares the fund could get within 60 days, such as through warrants or calls, so they can run higher than a 13F. A Form D adds up the money investors have put into a private fund since it opened, not what the fund is worth today, and an offshore fund can feed money into the main one, so the two shouldn't be added. Neither shows stakes in private companies or short positions. The adviser's registration, with its assets under management and owners, is on its <a class="hf-inline-link" href="https://adviserinfo.sec.gov/firm/summary/333011" rel="noreferrer">Form ADV ↗</a>.</p>`;
-  return [
-    stakeRows.length && `<section id="stakes"><div class="hf-tabletop"><h2>Big stakes in companies</h2><span>From 13D and 13G filings, beyond the 13F</span></div>${notes.length ? `<ul class="hn-brief">${notes.join('')}</ul>` : ''}${table([['Company'], ['Stake', 1], ['Shares', 1], ['As of'], ['Filing']], stakeRows)}</section>`,
-    raisedRows.length && section('Money raised from investors', 'From Form D filings, one per fund', table([['Fund'], ['Raised since launch', 1], ['Investors', 1], ['Filing']], raisedRows), 'raised'),
-    caption,
-  ].filter(Boolean).join('\n');
+  const stake = s => s.percent == null ? '—' : !s.shares && !s.percent ? '<span class="hf-muted">Sold out</span>' : `${pct(s.percent)}${s.percent < 0.05 ? ' <small class="hf-muted">under 5%, last report</small>' : ''}`;
+  const rows = stakes.map(s => `<tr><th>${name(s)}</th><td class="hf-numeric">${stake(s)}</td><td class="hf-numeric">${s.shares == null ? '—' : int(s.shares)}</td><td>${date(s.asOf)}</td><td><a class="hf-inline-link" href="${s.url}" rel="noreferrer">${esc(s.form)} ↗</a></td></tr>`);
+  return `<section id="stakes"><div class="hf-tabletop"><h2>Big stakes in companies</h2><span>From 13D and 13G filings, beyond the 13F</span></div>${notes.length ? `<ul class="hn-brief">${notes.join('')}</ul>` : ''}${table([['Company'], ['Stake', 1], ['Shares', 1], ['As of'], ['Filing']], rows, 10)}
+    <p class="hf-caption">A fund files a Schedule 13D or 13G when it owns more than 5% of a company's shares, often weeks before its next 13F, and amends it as the stake changes. These count shares it could get within 60 days, such as through warrants or calls, so they can run higher than a 13F, and they include companies listed outside the US. Shown here: the latest filing per company from the last two years.</p></section>`;
+}
+
+/** Each fund's Form D money raised (Leopold's page). */
+function raisedSection(raised) {
+  if (!raised?.length) return '';
+  const rows = raised.map(r => `<tr><th>${esc(r.name)}</th><td class="hf-numeric">${money(r.raised)}</td><td class="hf-numeric">${r.investors == null ? '—' : int(r.investors)}</td><td><a class="hf-inline-link" href="${r.url}" rel="noreferrer">Form D, ${date(r.filed)} ↗</a></td></tr>`);
+  return `<section id="raised"><div class="hf-tabletop"><h2>Money raised from investors</h2><span>From Form D filings, one per fund</span></div>${table([['Fund'], ['Raised since launch', 1], ['Investors', 1], ['Filing']], rows)}
+    <p class="hf-caption">A Form D adds up the money investors have put into a private fund since it opened, not what the fund is worth today, and an offshore fund can feed money into the main one, so the two shouldn't be added. The adviser's registration, with its assets under management and owners, is on its <a class="hf-inline-link" href="https://adviserinfo.sec.gov/firm/summary/333011" rel="noreferrer">Form ADV ↗</a>.</p></section>`;
 }
 
 /**

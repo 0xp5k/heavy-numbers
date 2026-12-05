@@ -362,14 +362,25 @@ const luck = shrinkSkill(pool);
 for (const fund of funds) fund.skill = skills.get(fund.cik) ?? null;
 log(`skill: ${pool.length} concentrated funds measured, ${luck.significant} beat their benchmark at t ≥ 2`);
 
-// Leopold's filings beyond the 13F: the adviser's 13D/13G stakes and its two funds' Form D raises. Optional.
-const LEOPOLD = { adviser: '0002045724', funds: ['0002038540', '0002048430'] };
+// Filings beyond the 13F for the popular funds: each one's latest 13D/13G per company over the last two years, from
+// the 13F filer's CIK and any other CIK its manager files them under; Leopold's page also gets its funds' Form D raises.
+const STAKE_FILERS = { 'situational-awareness': [], 'thiel-macro': [], 'pershing-square': ['0001336528'], 'berkshire-hathaway': [], 'duquesne-family-office': [], 'appaloosa': [] };
+const stakesSince = new Date(Date.now() - 730 * 864e5).toISOString().slice(0, 10);
+for (const fund of funds) {
+  if (!(fund.slug in STAKE_FILERS)) continue;
+  try {
+    const latest = new Map();
+    for (const cik of [fund.cik, ...STAKE_FILERS[fund.slug]]) for (const s of await stakeFilings(cik, stakesSince)) {
+      if (/^0+$/.test(s.cusip)) continue; // an unlisted vehicle of the manager's own, not a company stake
+      const key = s.cusip || s.issuer;
+      if (!latest.has(key) || latest.get(key).asOf < s.asOf) latest.set(key, { ...s, i: securityOf.get(s.cusip) ?? null });
+    }
+    fund.stakes = [...latest.values()].sort((a, b) => b.asOf.localeCompare(a.asOf));
+    log(`${fund.slug}: ${fund.stakes.length} 13D/13G stakes`);
+  } catch (error) { log(`${fund.slug} 13D/13G skipped:`, error.message); }
+}
 let leopold = null;
-try {
-  const stakes = (await stakeFilings(LEOPOLD.adviser)).map(s => ({ ...s, i: securityOf.get(s.cusip) ?? null }));
-  leopold = { stakes, raised: await capitalRaised(LEOPOLD.funds) };
-  log(`Leopold: ${stakes.length} 13D/13G stakes, ${leopold.raised.length} Form D funds`);
-} catch (error) { log('Leopold filings skipped:', error.message); }
+try { leopold = { raised: await capitalRaised(['0002038540', '0002048430']) }; } catch (error) { log('Leopold Form D skipped:', error.message); }
 
 // 6. Pages
 rmSync(args.out, { recursive: true, force: true });
