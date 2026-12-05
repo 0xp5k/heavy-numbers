@@ -1,0 +1,11 @@
+// Cloudflare Workers static assets: serves the built site in out/ with no Worker code.
+// The Site workflow builds out/ and runs `wrangler deploy`.
+{
+  "name": "heavy-numbers",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
