@@ -29,8 +29,12 @@ const int = v => Math.round(v).toLocaleString('en-US');
 const pct = (v, digits = 1) => `${(100 * v).toFixed(digits)}%`;
 const signed = (v, digits = 1) => `${v >= 0 ? '+' : '−'}${Math.abs(100 * v).toFixed(digits)}`;
 /** A signed change in green or red (site.css adds ▲ or ▼), plain when it rounds to zero. */
+// A change that is not a gain or loss, such as reported value (which moves with buying, selling and outflows) or a
+// sector's share of the money: signed, in plain text, without the green and red kept for returns.
+const shift = (v, digits = 1, unit = '%') => `<span class="hn-change">${signed(v, digits)}${unit}</span>`;
 const tone = (v, digits = 1, unit = '%') => { const z = Number((100 * v).toFixed(digits)) === 0; return `<span class="${z ? 'hn-flat' : v > 0 ? 'hn-up' : 'hn-down'}">${signed(v, digits)}${unit}</span>`; };
 const date = iso => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const shortDate = iso => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const secFiling = report => `https://www.sec.gov/Archives/edgar/data/${Number(report.cik)}/${report.base.accession.replace(/-/g, '')}/`;
 
 const CHANGE = { new: ['New', 'hf-new'], added: ['Added', 'hf-increased'], cut: ['Cut', 'hf-reduced'], sold: ['Sold out', 'hf-exited'], same: ['Held', 'hf-muted'] };
@@ -148,7 +152,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     return { ...s, share: totalNow ? s.now / totalNow : 0, was: totalBefore ? s.before / totalBefore : 0 };
   }).sort((a, b) => b.share - a.share);
   const sectorTable = table([['Sector'], ['Share of their stock money', 1], [`Change since ${P}`, 1], ['Positions opened', 1], ['Sold out', 1, 1]],
-    sectorRows.map(s => `<tr><th><a class="hf-name" href="/sectors/${s.key}/">${esc(s.name)}</a></th><td class="hf-numeric">${pct(s.share)}</td><td class="hf-numeric">${tone(s.share - s.was, 1, ' pts')}</td><td class="hf-numeric">${int(s.opened)}</td><td class="hf-numeric hf-optional">${int(s.soldOut)}</td></tr>`));
+    sectorRows.map(s => `<tr><th><a class="hf-name" href="/sectors/${s.key}/">${esc(s.name)}</a></th><td class="hf-numeric">${pct(s.share)}</td><td class="hf-numeric">${shift(s.share - s.was, 1, ' pts')}</td><td class="hf-numeric">${int(s.opened)}</td><td class="hf-numeric hf-optional">${int(s.soldOut)}</td></tr>`));
   write('index.html', layout({ title: `What concentrated funds bought in ${Q}`, path: '/', current: '/', description: `The stocks concentrated funds opened, made big bets on and sold out in ${Q}, from SEC 13F filings.`, body: `
     ${head(`13F filings · ${Q}${partial ? ' · still being filed' : ''}`, `What concentrated funds bought in ${Q}`, `${date(period)}`, partial ? `${int(cur.length)} of about ${int(priorFilers)} filers in so far, through ${date(filed.at(-1))}` : `${int(cur.length)} filers, filed through ${date(filed.at(-1))}`)}
     ${stats([[`Filers this quarter${soFar}`, int(cur.length)], ['Concentrated funds', int(concentrated.length)], ['Positions they opened', int(opens)]])}
@@ -199,7 +203,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     write(`funds/${f.slug}/index.html`, layout({ title: `${f.name} 13F holdings, ${Q}`, path: fundHref(f), current: '/funds/', description: `${f.name}: ${int(f.holdings.length)} positions worth ${money(f.total)} in its ${Q} 13F, with what it opened, added, cut and sold out.`, body: `
       <a class="hf-back" href="/funds/">← Funds</a>
       ${head(`Fund · CIK ${Number(f.cik)}${f.concentrated ? ' · concentrated' : ''}`, f.name, date(period), `Filed ${date(f.report.filedAt)} · <a class="hf-inline-link" href="${secFiling(f.report)}" rel="noreferrer">SEC filing ↗</a>`, 'hf-detailhead')}
-      ${stats([['Reported value', money(f.total) + (f.priorTotal ? ` <small>${tone(f.total / f.priorTotal - 1, 0)}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
+      ${stats([[`Reported value, ${shortDate(f.period)}`, money(f.total) + (f.priorTotal ? ` <small>${shift(f.total / f.priorTotal - 1, 0)} vs ${quarterLabel(priorQuarter(f.period))}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
       ${holdingsSection(f, P)}
       ${optionsSection(f)}
       ${stakesSection(f, f.stakes, label)}
@@ -258,7 +262,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     write(`sectors/${s.key}/index.html`, layout({ title: `${s.name}: what concentrated funds hold, ${Q}`, path: `/sectors/${s.key}/`, current: '/sectors/', description: `${s.name} stocks held by concentrated funds in ${Q}.`, body: `
       <a class="hf-back" href="/sectors/">← Sectors</a>
       ${head(`Sector · ${Q}`, s.name, date(period), '', 'hf-detailhead')}
-      ${stats([['Share of their stock money', `${pct(s.share)} <small>${tone(s.share - s.was, 1, ' pts')} since ${P}</small>`], ['Positions opened', int(s.opened)], ['Sold out', int(s.soldOut)]])}
+      ${stats([['Share of their stock money', `${pct(s.share)} <small>${shift(s.share - s.was, 1, ' pts')} since ${P}</small>`], ['Positions opened', int(s.opened)], ['Sold out', int(s.soldOut)]])}
       ${section(`The ${SECTOR_ROWS} most held`, 'By concentrated funds holding', table([['Stock'], ['Concentrated funds', 1], ['Opened', 1], ['Sold out', 1], ['All filers', 1, 1]],
         s.stocks.slice(0, SECTOR_ROWS).map(x => `<tr${tv(x)}><th>${stockLink(x)}</th><td class="hf-numeric">${int(x.concentratedHolders)}</td><td class="hf-numeric">${int(x.opened)}</td><td class="hf-numeric">${int(x.soldOut)}</td><td class="hf-numeric hf-optional">${int(x.holders.length)}</td></tr>`), 25))}` }));
   }
@@ -323,7 +327,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     const flat = table([['Stock'], ['% of fund', 1], ['Value', 1], [`Since ${FP}`]], f.holdings.slice(0, FUND_ROWS).map(h => `<tr${tv(stockOf.get(h.i))}><th>${stockCell(h.i, false)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td>${change(h)}</td></tr>`), 25);
     write('leopold/index.html', layout({ title: `What Leopold Aschenbrenner's fund holds, ${FQ}`, path: '/leopold/', current: '/funds/', description: `Situational Awareness LP, Leopold Aschenbrenner's fund: its ${FQ} 13F in plain words, with holdings, options and what it sold.`, body: `
       ${head('Leopold Aschenbrenner · Situational Awareness LP', "What Leopold's fund holds", date(f.period), `${FQ} 13F, filed ${date(f.report.filedAt)} · <a class="hf-inline-link" href="${secFiling(f.report)}" rel="noreferrer">SEC filing ↗</a>`)}
-      ${stats([['Reported value', money(f.total) + (f.priorTotal ? ` <small>${tone(f.total / f.priorTotal - 1, 0)} since ${FP}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened.length)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
+      ${stats([[`Reported value, ${shortDate(f.period)}`, money(f.total) + (f.priorTotal ? ` <small>${shift(f.total / f.priorTotal - 1, 0)} vs ${quarterLabel(priorQuarter(f.period))}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened.length)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
       <section id="brief"><div class="hf-tabletop"><h2>The quarter in brief</h2><span>From the ${FQ} filing</span></div><ul class="hn-brief">${brief.map(b => `<li>${b}</li>`).join('')}</ul></section>
       ${section('Holdings', 'Largest first', flat, 'holdings')}
       ${optionsSection(f)}
