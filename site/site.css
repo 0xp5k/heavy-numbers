@@ -198,6 +198,8 @@ body{font-feature-settings:normal}
 .hf-reduced{color:var(--down);background:var(--down-tint);border-radius:999px;padding:3px 10px;font-weight:700}
 .hf-stats strong small .hn-up,.hf-stats strong small .hn-down,.hf-stats strong small .hn-flat{font-size:17px;display:inline;margin:0}
 .hf-stats strong small .hn-up{color:var(--up)}.hf-stats strong small .hn-down{color:var(--down)}.hf-stats strong small .hn-flat{color:var(--text-tertiary)}
+.hn-change{white-space:nowrap;font-variant-numeric:tabular-nums}
+.hf-stats strong small .hn-change{font-size:17px;display:inline;margin:0;color:var(--text-secondary)}
 .hf-mark{fill:var(--acc)}
 .hf-desktop-nav a[aria-current]{color:var(--acc-text);box-shadow:inset 0 -3px 0 var(--acc)}
 .hf-mobile-menu nav a[aria-current]{color:var(--acc-text)}
