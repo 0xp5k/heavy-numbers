@@ -28,8 +28,9 @@ function casedPart(part) {
 export function displayName(name) {
   // Some filers' tables carry HTML entities ('KULICKE &amp; SOFFA'); the page escapes names itself.
   let text = String(name ?? '').replace(/&(amp|lt|gt|quot|apos|#39);/gi, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" })[e.toLowerCase()]).replace(/\s+/g, ' ').trim();
-  // EDGAR's state of incorporation or a "THE" moved to the end: 'BANK OF AMERICA CORP /DE/', 'COCA-COLA CO/THE'.
-  for (let before = ''; before !== text;) { before = text; text = text.replace(/\s*\/(?:[A-Z]{2}|THE|ADV|NEW|CAN|FI|NY)\/?$/i, '').trim(); }
+  // EDGAR's state of incorporation or a "THE" moved to the end: 'BANK OF AMERICA CORP /DE/', 'COCA-COLA CO/THE',
+  // or a stray closing slash ('HARTLINE INVESTMENT CORP/').
+  for (let before = ''; before !== text;) { before = text; text = text.replace(/\s*\/(?:[A-Z]{2}|THE|ADV|NEW|CAN|FI|NY)\/?$/i, '').replace(/\s*\/+$/, '').trim(); }
   if (/[a-z]/.test(text)) return text;
   const words = text.split(' ');
   return words.map((word, n) => {

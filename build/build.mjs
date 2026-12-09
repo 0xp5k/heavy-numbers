@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds Heavy Numbers from SEC 13F filings. No server or database: the output is plain files for GitHub
-// Pages. Usage:
+// Builds Heavy Numbers from SEC 13F filings. No server or database: the output is plain files for a static
+// host. Usage:
 //   SEC_USER_AGENT="Name you@example.com" node build/build.mjs [--out out] [--cache .cache] [--sets 6] [--no-live]
 // The run downloads the ten newest quarterly data sets (about 100 MB each) and reads every 13F filed since
 // the newest one ends straight from EDGAR. It shows the latest quarter with at least 1,000 filers, compares
@@ -77,6 +77,9 @@ const isStock = s => s.kind === 'stock' || s.kind === 'adr';
 // ETFs and listed funds get pages too, but stay out of the stock lists, sectors and skill: they are not stock picks.
 const isEtf = s => s.kind === 'etp' || s.kind === 'fund';
 const hasPage = s => isStock(s) || (isEtf(s) && !!s.ticker);
+// A ticker's CUSIPs (the one before a reorganization, the ADR beside the ordinary shares) share one page.
+const tickerKey = s => s.ticker && `${isEtf(s) ? 'etf' : 'stock'}:${s.ticker}`;
+const pageKey = i => tickerKey(securities[i]) || i;
 // Cloudflare's free plan serves at most 20,000 files, so only ETFs held by 50+ filers or any concentrated fund get a
 // page (about 2,250); the rest still show, unlinked, in fund holdings.
 const ETF_PAGE_FILERS = 50;
@@ -104,7 +107,7 @@ const stockMoves = new Map(); // period → Map idx → { move, size }
 // When each of those books first showed a position, and at what price: the earliest quarter in the data means
 // "held at least since then".
 const firstSeen = new Map(); // cik → Map idx → { period, price }
-const fundHistory = new Map(), stockHistory = new Map(); // cik | idx → Map period → summary
+const fundHistory = new Map(), stockHistory = new Map(); // cik | pageKey → Map period → summary
 const remember = (map, key, p, value) => { if (!map.has(key)) map.set(key, new Map()); map.get(key).set(p, value); };
 for (const p of [...periods].reverse()) {
   const built = buildBooks(reportsOf(p), rows);
@@ -159,11 +162,17 @@ for (const p of [...periods].reverse()) {
       const prev = before?.get(cik), pairs = pairPositions(book, prev, securities), kept = new Set(pairs.values());
       book.concentrated = isConcentrated(book);
       remember(fundHistory, cik, p, { value: book.total, positions: book.positions.size, opened: prev ? book.positions.size - pairs.size : null, sold: prev ? [...prev.positions.keys()].filter(j => !kept.has(j)).length : null });
+      // Counted per page (pageKey), so a filer holding two CUSIPs of one ticker is one holder.
+      const counted = new Set();
       for (const [i, held] of book.positions) {
         if (!hasPage(securities[i])) continue;
-        let h = stockHistory.get(i)?.get(p);
-        if (!h) remember(stockHistory, i, p, h = { holders: 0, concentrated: 0, value: 0 });
-        h.holders++; h.value += held.value; if (book.concentrated) h.concentrated++;
+        const key = pageKey(i);
+        let h = stockHistory.get(key)?.get(p);
+        if (!h) remember(stockHistory, key, p, h = { holders: 0, concentrated: 0, value: 0 });
+        h.value += held.value;
+        if (counted.has(key)) continue;
+        counted.add(key);
+        h.holders++; if (book.concentrated) h.concentrated++;
       }
     }
   }
@@ -290,7 +299,7 @@ for (const [j, i] of successor) if (stocks.has(i)) stocks.get(i).priorHolders +=
 for (const stock of stocks.values()) {
   stock.holders.sort((a, b) => b.value - a.value);
   stock.firstQuarter = stock.priorHolders === 0;
-  stock.history = periods.slice(0, 4).map(q => [q, stockHistory.get(stock.i)?.get(q) ?? null]);
+  stock.history = periods.slice(0, 4).map(q => [q, stockHistory.get(pageKey(stock.i))?.get(q) ?? null]);
 }
 // One page per ticker: the share class most funds hold.
 const byTicker = new Map();
@@ -313,10 +322,6 @@ for (const stock of stocks.values()) {
     if (h.fund.concentrated) main.concentratedHolders++;
   }
   main.value += stock.value; main.opened += stock.opened; main.bigBets += stock.bigBets; main.soldOut += stock.soldOut;
-  main.history = main.history.map(([q, h], n) => {
-    const other = stock.history[n][1];
-    return [q, h && other ? { holders: h.holders + other.holders, concentrated: h.concentrated + other.concentrated, value: h.value + other.value } : h ?? other];
-  });
   main.holders.sort((a, b) => b.value - a.value);
 }
 for (const stock of byTicker.values()) stock.slug = stock.security.ticker.toLowerCase();

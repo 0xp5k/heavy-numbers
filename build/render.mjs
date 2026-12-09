@@ -6,13 +6,12 @@ import { quarterLabel, priorQuarter } from './model.mjs';
 import { SKILL } from './skill.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-// Pages reports http:// until its certificate is issued; the site is always served over HTTPS after that.
+// The site's address, always HTTPS.
 const SITE = (process.env.SITE_URL || 'https://heavynumbers.com').replace(/\/$/, '').replace(/^http:\/\//, 'https://');
 // The site's path under its host: '' on its own domain, '/heavy-numbers' on <user>.github.io before one is set.
 const BASE = (process.env.BASE_PATH || '').replace(/\/$/, '');
 /** Root-relative links and assets in a page, moved under BASE. Canonical URLs already carry it through SITE. */
 const based = html => BASE ? html.replace(/(href|src|content)="\/(?!\/)/g, `$1="${BASE}/`).replace(/url=\/(?!\/)/g, `url=${BASE}/`) : html;
-// The repository this build runs in, so the source links follow it when the account or repository is renamed.
 // The chart's colors: site.css's --ink, --text-primary, --text-body, --text-tertiary and --data-1.
 const COLORS = { ink: [17, 17, 17], textPrimary: [17, 17, 17], textBody: [42, 41, 38], textTertiary: [102, 99, 93], data1: [17, 17, 17] };
 const rgba = (token, alpha = 1) => `rgba(${COLORS[token].join(', ')}, ${alpha})`;
@@ -75,7 +74,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   const label = i => { const s = stockOf.get(i), x = securities[i]; const text = x?.ticker ? `${x.ticker} (${x.label})` : x?.label ?? ''; return s ? `<a class="hf-inline-link" href="${pageHref(s)}">${esc(text)}</a>` : esc(text); };
   const stockLink = s => `<span class="hf-ticker">${esc(s.security.ticker)}</span><a class="hf-name" href="${pageHref(s)}">${esc(s.security.label)}</a>`;
   const sectorName = new Map(sectors.map(s => [s.key, s.name]));
-  const holdingRow = (h, n) => `<tr${tv(stockOf.get(h.i))}${n == null ? '' : ` data-n="${n}"`}><th>${stockCell(h.i, n == null)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td data-v="${changeRank(h).toFixed(4)}">${change(h)}</td></tr>`;
+  const holdingRow = (h, n) => `<tr${tv(stockOf.get(h.i))}${n == null ? '' : ` data-n="${n}"`}><th scope="row">${stockCell(h.i, n == null)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td data-v="${changeRank(h).toFixed(4)}">${change(h)}</td></tr>`;
   /** A holding's group on a fund page: its stock's sector, funds and ETFs together, else Other. */
   const groupOf = h => {
     const s = stockOf.get(h.i);
@@ -101,7 +100,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     if (groups.size < 2) return section('Holdings', note, table(columns, shown.map(h => holdingRow(h)), 25), 'holdings');
     const sorted = [...groups.values()].sort((a, b) => (a.key === 'other') - (b.key === 'other') || b.weight - a.weight);
     const most = Math.max(...sorted.map(g => g.weight));
-    const strip = `<div class="hn-strip" aria-hidden="true">${sorted.map((g, n) => `<a href="#in-${g.key}" style="flex:${g.weight.toFixed(4)}" class="hn-seg${n % 2}" title="${esc(g.name)} ${pct(g.weight)}"></a>`).join('')}</div>`;
+    const strip = `<div class="hn-strip" aria-hidden="true">${sorted.map((g, n) => `<a href="#in-${g.key}" tabindex="-1" style="flex:${g.weight.toFixed(4)}" class="hn-seg${n % 2}" title="${esc(g.name)} ${pct(g.weight)}"></a>`).join('')}</div>`;
     const tickers = g => g.rows.slice(0, 3).map(h => securities[h.i].ticker).filter(Boolean).map(t => `<span class="hf-ticker">${esc(t)}</span>`).join('');
     const bySector = sorted.map((g, n) => `<details class="hn-group" id="in-${g.key}"${n === 0 ? ' open' : ''}><summary>
       <span class="hn-gname">${esc(g.name)}</span>
@@ -123,7 +122,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     if (f.yearReturn == null || !f.contributors.length) return '';
     const up = f.contributors.slice(0, 5).filter(c => c.share > 0), down = f.contributors.slice(-3).filter(c => c.share < 0).reverse();
     const weight = new Map(f.holdings.map(h => [h.i, h.weight]));
-    const row = c => `<tr${tv(stockOf.get(c.i))}><th>${stockCell(c.i, false)}</th><td class="hf-numeric">${tone(c.share, 1, ' pts')}</td><td class="hf-numeric">${weight.has(c.i) ? pct(weight.get(c.i)) : '<span class="hf-muted">Not held now</span>'}</td><td class="hf-muted hf-optional">${esc(entry(c))}</td></tr>`;
+    const row = c => `<tr${tv(stockOf.get(c.i))}><th scope="row">${stockCell(c.i, false)}</th><td class="hf-numeric">${tone(c.share, 1, ' pts')}</td><td class="hf-numeric">${weight.has(c.i) ? pct(weight.get(c.i)) : '<span class="hf-muted">Not held now</span>'}</td><td class="hf-muted hf-optional">${esc(entry(c))}</td></tr>`;
     return section('What drove the last 12 months', `${signed(f.yearReturn)}% from holdings, in points each stock added or took away`, table([['Stock'], ['Points of the return', 1], ['% of fund now', 1], ['Bought', 0, 1]], [...up, ...down].map(row)), 'drivers');
   };
   const cur = funds.filter(f => f.current);
@@ -135,7 +134,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   // Discover
   const top = (key, n) => stocks.filter(s => s[key] > 0 && !s.firstQuarter).sort((a, b) => b[key] - a[key] || b.concentratedHolders - a.concentratedHolders || b.value - a.value).slice(0, n);
   const listTable = (rows, first, cells) => table([['Stock'], [first, 1], ['Value held by all filers', 1, 1], ['Sector', 0, 1]],
-    rows.map(s => `<tr${tv(s)}><th>${stockLink(s)}</th>${cells(s)}<td class="hf-numeric hf-optional">${money(s.value)}</td><td class="hf-optional"><a class="hf-muted" href="/sectors/${s.sector}/">${esc(sectorName.get(s.sector))}</a></td></tr>`), 10);
+    rows.map(s => `<tr${tv(s)}><th scope="row">${stockLink(s)}</th>${cells(s)}<td class="hf-numeric hf-optional">${money(s.value)}</td><td class="hf-optional"><a class="hf-muted" href="/sectors/${s.sector}/">${esc(sectorName.get(s.sector))}</a></td></tr>`), 10);
   // Popular funds: the managers people come to check on, each with its latest 13F at a glance.
   const fundBySlug = new Map(funds.map(f => [f.slug, f]));
   const popular = POPULAR.map(([slug, who]) => [fundBySlug.get(slug), who]).filter(([f]) => f).map(([f, who], n) => {
@@ -152,7 +151,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     return { ...s, share: totalNow ? s.now / totalNow : 0, was: totalBefore ? s.before / totalBefore : 0 };
   }).sort((a, b) => b.share - a.share);
   const sectorTable = table([['Sector'], ['Share of their stock money', 1], [`Change since ${P}`, 1], ['Positions opened', 1], ['Sold out', 1, 1]],
-    sectorRows.map(s => `<tr><th><a class="hf-name" href="/sectors/${s.key}/">${esc(s.name)}</a></th><td class="hf-numeric">${pct(s.share)}</td><td class="hf-numeric">${shift(s.share - s.was, 1, ' pts')}</td><td class="hf-numeric">${int(s.opened)}</td><td class="hf-numeric hf-optional">${int(s.soldOut)}</td></tr>`));
+    sectorRows.map(s => `<tr><th scope="row"><a class="hf-name" href="/sectors/${s.key}/">${esc(s.name)}</a></th><td class="hf-numeric">${pct(s.share)}</td><td class="hf-numeric">${shift(s.share - s.was, 1, ' pts')}</td><td class="hf-numeric">${int(s.opened)}</td><td class="hf-numeric hf-optional">${int(s.soldOut)}</td></tr>`));
   write('index.html', layout({ title: `What concentrated funds bought in ${Q}`, path: '/', current: '/', description: `The stocks concentrated funds opened, made big bets on and sold out in ${Q}, from SEC 13F filings.`, body: `
     ${head(`13F filings · ${Q}${partial ? ' · still being filed' : ''}`, `What concentrated funds bought in ${Q}`, `${date(period)}`, partial ? `${int(cur.length)} of about ${int(priorFilers)} filers in so far, through ${date(filed.at(-1))}` : `${int(cur.length)} filers, filed through ${date(filed.at(-1))}`)}
     ${stats([[`Filers this quarter${soFar}`, int(cur.length)], ['Concentrated funds', int(concentrated.length)], ['Positions they opened', int(opens)]])}
@@ -167,7 +166,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   write('funds/index.html', layout({ title: 'Funds', path: '/funds/', current: '/funds/', description: `Every 13F filer's latest holdings, largest first.`, body: `
     ${head(`13F filers · ${Q}`, 'Funds', date(period), partial ? `${int(cur.length)} filers have filed ${Q} so far; the rest show ${P}. Search finds any of them.` : `${int(funds.length)} filers. Search finds any of them.`)}
     ${section(`The ${INDEX_ROWS} largest`, 'By reported value', table([['Fund'], ['Reported value', 1], ['Positions', 1], ['Filed', 1, 1]],
-      funds.slice(0, INDEX_ROWS).map(f => `<tr><th><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a><span class="hf-subtext">${esc(f.city)}${f.concentrated ? ' · concentrated' : ''}${f.current ? '' : ` · ${quarterLabel(f.period)} report`}</span></th><td class="hf-numeric">${money(f.total)}</td><td class="hf-numeric">${int(f.holdings.length)}</td><td class="hf-numeric hf-optional">${date(f.report.filedAt)}</td></tr>`), 50))}` }));
+      funds.slice(0, INDEX_ROWS).map(f => `<tr><th scope="row"><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a><span class="hf-subtext">${esc(f.city)}${f.concentrated ? ' · concentrated' : ''}${f.current ? '' : ` · ${quarterLabel(f.period)} report`}</span></th><td class="hf-numeric">${money(f.total)}</td><td class="hf-numeric">${int(f.holdings.length)}</td><td class="hf-numeric hf-optional">${date(f.report.filedAt)}</td></tr>`), 50))}` }));
   // A fund's options: 13F lists each at the value of the shares it covers, with no strike, expiry or cost.
   const optionsTotal = f => f.options.reduce((n, o) => n + o.value, 0);
   const optionsSection = f => {
@@ -185,7 +184,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       return `${label}<span class="hf-subtext">${why}</span>`;
     };
     return `<details class="hn-fold" open><summary><h2>Options <span>${int(f.options.length)}</span></h2><span>${parts}</span></summary>${table([['Underlying stock'], ['Type'], ['Value of shares covered', 1], ['Shares covered', 1, 1], ['Reads as']],
-      f.options.map(o => `<tr${o.i == null ? '' : tv(stockOf.get(o.i))}><th>${o.i == null ? `<span class="hf-name">${esc(o.name)}</span>` : stockCell(o.i, false)}</th><td><span class="hf-badge hf-muted">${o.kind === 'call' ? 'Call' : 'Put'}</span></td><td class="hf-numeric">${money(o.value)}</td><td class="hf-numeric hf-optional">${int(o.shares)}</td><td>${reads(o)}</td></tr>`), 10)}
+      f.options.map(o => `<tr${o.i == null ? '' : tv(stockOf.get(o.i))}><th scope="row">${o.i == null ? `<span class="hf-name">${esc(o.name)}</span>` : stockCell(o.i, false)}</th><td><span class="hf-badge hf-muted">${o.kind === 'call' ? 'Call' : 'Put'}</span></td><td class="hf-numeric">${money(o.value)}</td><td class="hf-numeric hf-optional">${int(o.shares)}</td><td>${reads(o)}</td></tr>`), 10)}
       <p class="hf-caption">A 13F values an option at the shares it covers, not at what it cost, and gives no strike price or expiry. “Reads as” is our guess from the filing alone, and the filing leaves out options a fund has sold. Options are not counted in the reported value, the changes or the returns on this page.</p></details>`;
   };
   for (const f of funds) {
@@ -200,7 +199,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       !f.hasPrior && `No ${P} report from this filer is in the data, so changes are not shown.`,
       f.options.length && `This filing also lists options on ${money(optionsTotal(f))} of stock, shown under Options and left out of the reported value.`,
     ].filter(Boolean);
-    write(`funds/${f.slug}/index.html`, layout({ title: `${f.name} 13F holdings, ${Q}`, path: fundHref(f), current: '/funds/', description: `${f.name}: ${int(f.holdings.length)} positions worth ${money(f.total)} in its ${Q} 13F, with what it opened, added, cut and sold out.`, body: `
+    write(`funds/${f.slug}/index.html`, layout({ title: `${f.name} 13F holdings, ${Q}`, path: fundHref(f), current: '/funds/', crumb: f.name, description: `${f.name}: ${int(f.holdings.length)} positions worth ${money(f.total)} in its ${Q} 13F, with what it opened, added, cut and sold out.`, body: `
       <a class="hf-back" href="/funds/">← Funds</a>
       ${head(`Fund · CIK ${Number(f.cik)}${f.concentrated ? ' · concentrated' : ''}`, f.name, date(period), `Filed ${date(f.report.filedAt)} · <a class="hf-inline-link" href="${secFiling(f.report)}" rel="noreferrer">SEC filing ↗</a>`, 'hf-detailhead')}
       ${stats([[`Reported value, ${shortDate(f.period)}`, money(f.total) + (f.priorTotal ? ` <small>${shift(f.total / f.priorTotal - 1, 0)} vs ${quarterLabel(priorQuarter(f.period))}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
@@ -208,7 +207,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       ${optionsSection(f)}
       ${stakesSection(f, f.stakes, label)}
       ${f.sold.length ? `<details class="hn-fold"><summary><h2>Sold out <span>${int(f.sold.length)}</span></h2><span>Held at ${esc(date(prior))}, gone at ${esc(date(period))}</span></summary>${table([['Stock'], [`% of fund in ${P}`, 1], [`Value in ${P}`, 1]],
-        f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th>${stockCell(s.i)}${s.gone ? '<span class="hf-subtext">Merged away or delisted</span>' : ''}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10)}</details>` : ''}
+        f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th scope="row">${stockCell(s.i)}${s.gone ? '<span class="hf-subtext">Merged away or delisted</span>' : ''}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10)}</details>` : ''}
       ${contributorsSection(f)}
       ${historySection(f.history, [['Reported value', h => money(h.value), h => h.value], ['Positions', h => int(h.positions)], ['Opened', h => h.opened == null ? '—' : int(h.opened)], ['Sold out', h => h.sold == null ? '—' : int(h.sold)], ['Return from holdings', h => h.ret == null ? '—' : tone(h.ret)]])}
       ${notes.map(n => `<p class="hf-caption">${esc(n)}</p>`).join('')}` }));
@@ -219,17 +218,17 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   write('stocks/index.html', layout({ title: 'Stocks', path: '/stocks/', current: '/stocks/', description: `The stocks most held by 13F filers, from their latest filings.`, body: `
     ${head(`13F holdings · ${Q}`, 'Stocks', date(period), `${int(stocks.length)} stocks. Search finds any of them.`)}
     ${section(`The ${INDEX_ROWS} most held`, 'By number of 13F filers', table([['Stock'], ['Filers', 1], ['Concentrated funds', 1], ['Value held', 1, 1], ['Sector', 0, 1]],
-      byHolders.slice(0, INDEX_ROWS).map(s => `<tr${tv(s)}><th>${stockLink(s)}</th><td class="hf-numeric">${int(s.holders.length)}</td><td class="hf-numeric">${int(s.concentratedHolders)}</td><td class="hf-numeric hf-optional">${money(s.value)}</td><td class="hf-optional"><a class="hf-muted" href="/sectors/${s.sector}/">${esc(sectorName.get(s.sector))}</a></td></tr>`), 50))}` }));
+      byHolders.slice(0, INDEX_ROWS).map(s => `<tr${tv(s)}><th scope="row">${stockLink(s)}</th><td class="hf-numeric">${int(s.holders.length)}</td><td class="hf-numeric">${int(s.concentratedHolders)}</td><td class="hf-numeric hf-optional">${money(s.value)}</td><td class="hf-optional"><a class="hf-muted" href="/sectors/${s.sector}/">${esc(sectorName.get(s.sector))}</a></td></tr>`), 50))}` }));
   for (const s of stocks) {
     const holders = s.holders.length;
-    write(`stocks/${s.slug}/index.html`, layout({ title: `${s.security.label} (${s.security.ticker}) 13F holders, ${Q}`, path: `/stocks/${s.slug}/`, current: '/stocks/', description: `${int(holders)} 13F filers held ${s.security.label} (${s.security.ticker}) at ${date(period)}: who opened, added, cut and sold out.`, body: `
+    write(`stocks/${s.slug}/index.html`, layout({ title: `${s.security.label} (${s.security.ticker}) 13F holders, ${Q}`, path: `/stocks/${s.slug}/`, current: '/stocks/', crumb: s.security.label, description: `${int(holders)} 13F filers held ${s.security.label} (${s.security.ticker}) at ${date(period)}: who opened, added, cut and sold out.`, body: `
       <a class="hf-back" href="/stocks/">← Stocks</a>
       ${head(`${esc(s.security.ticker)} · <a class="hf-inline-link" href="/sectors/${s.sector}/">${esc(sectorName.get(s.sector))}</a>`, s.security.label, date(period), '', 'hf-detailhead')}
       ${stats([['13F filers holding', int(holders)], ['Concentrated funds holding', int(s.concentratedHolders)], ['Concentrated funds: opened · sold out', `${int(s.opened)} · ${int(s.soldOut)}`]])}
       ${s.tv ? priceChart(s) : ''}
-      ${historySection(s.history, [['Filers holding', h => int(h.holders), h => h.holders], ['Concentrated funds', h => int(h.concentrated)], ['Value held', h => money(h.value)]], partial ? period : null)}
+      ${historySection(s.history, [['Filers holding', h => int(h.holders), h => h.holders], ['Concentrated funds', h => int(h.concentrated)], ['Value held', h => money(h.value)]], partial ? period : null, 'Not in 13F filings yet')}
       ${section('Holders', `By value held, from each filer's latest 13F`, table([['Fund'], ['% of fund', 1], ['Value', 1], ['Shares', 1, 1], [`Since ${P}`]],
-        s.holders.slice(0, STOCK_ROWS).map(h => `<tr><th><a class="hf-name" href="${fundHref(h.fund)}">${esc(h.fund.name)}</a>${h.fund.concentrated || !h.fund.current ? `<span class="hf-subtext">${[h.fund.concentrated && 'concentrated', !h.fund.current && `${quarterLabel(h.fund.period)} report`].filter(Boolean).join(' · ')}</span>` : ''}</th><td class="hf-numeric">${pct(h.weight, 2)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td>${change(h)}</td></tr>`), 25))}
+        s.holders.slice(0, STOCK_ROWS).map(h => `<tr><th scope="row"><a class="hf-name" href="${fundHref(h.fund)}">${esc(h.fund.name)}</a>${h.fund.concentrated || !h.fund.current ? `<span class="hf-subtext">${[h.fund.concentrated && 'concentrated', !h.fund.current && `${quarterLabel(h.fund.period)} report`].filter(Boolean).join(' · ')}</span>` : ''}</th><td class="hf-numeric">${pct(h.weight, 2)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td>${change(h)}</td></tr>`), 25))}
       ${holders > STOCK_ROWS ? `<p class="hf-caption">Showing the ${STOCK_ROWS} largest of ${int(holders)} holders.</p>` : ''}` }));
   }
 
@@ -238,18 +237,18 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
   write('etfs/index.html', layout({ title: 'ETFs', path: '/etfs/', current: '/etfs/', description: `The ETFs and listed funds most held by 13F filers, from their latest filings.`, body: `
     ${head(`13F holdings · ${Q}`, 'ETFs', date(period), `${int(etfs.length)} ETFs and listed funds. Search finds any of them.`)}
     ${section(`The ${INDEX_ROWS} most held`, 'By number of 13F filers', table([['ETF or fund'], ['Filers', 1], ['Concentrated funds', 1], ['Value held', 1, 1]],
-      etfsByHolders.slice(0, INDEX_ROWS).map(s => `<tr${tv(s)}><th>${stockLink(s)}</th><td class="hf-numeric">${int(s.holders.length)}</td><td class="hf-numeric">${int(s.concentratedHolders)}</td><td class="hf-numeric hf-optional">${money(s.value)}</td></tr>`), 50))}
+      etfsByHolders.slice(0, INDEX_ROWS).map(s => `<tr${tv(s)}><th scope="row">${stockLink(s)}</th><td class="hf-numeric">${int(s.holders.length)}</td><td class="hf-numeric">${int(s.concentratedHolders)}</td><td class="hf-numeric hf-optional">${money(s.value)}</td></tr>`), 50))}
     <p class="hf-caption">ETFs and funds show on fund pages and here, but not in the stock lists, sectors or rankings on Discover, since holding an index fund is not a stock pick. A fund's options on an ETF are listed on the fund's page.</p>` }));
   for (const s of etfs) {
     const holders = s.holders.length;
-    write(`etfs/${s.slug}/index.html`, layout({ title: `${s.security.label} (${s.security.ticker}) 13F holders, ${Q}`, path: `/etfs/${s.slug}/`, current: '/etfs/', description: `${int(holders)} 13F filers held ${s.security.label} (${s.security.ticker}) at ${date(period)}: who opened, added, cut and sold out.`, body: `
+    write(`etfs/${s.slug}/index.html`, layout({ title: `${s.security.label} (${s.security.ticker}) 13F holders, ${Q}`, path: `/etfs/${s.slug}/`, current: '/etfs/', crumb: s.security.label, description: `${int(holders)} 13F filers held ${s.security.label} (${s.security.ticker}) at ${date(period)}: who opened, added, cut and sold out.`, body: `
       <a class="hf-back" href="/etfs/">← ETFs</a>
       ${head(`${esc(s.security.ticker)} · ${s.security.kind === 'fund' ? 'Fund' : 'ETF'}`, s.security.label, date(period), '', 'hf-detailhead')}
       ${stats([['13F filers holding', int(holders)], ['Concentrated funds holding', int(s.concentratedHolders)], ['Concentrated funds: opened · sold out', `${int(s.opened)} · ${int(s.soldOut)}`]])}
       ${s.tv ? priceChart(s) : ''}
-      ${historySection(s.history, [['Filers holding', h => int(h.holders), h => h.holders], ['Concentrated funds', h => int(h.concentrated)], ['Value held', h => money(h.value)]], partial ? period : null)}
+      ${historySection(s.history, [['Filers holding', h => int(h.holders), h => h.holders], ['Concentrated funds', h => int(h.concentrated)], ['Value held', h => money(h.value)]], partial ? period : null, 'Not in 13F filings yet')}
       ${section('Holders', `By value held, from each filer's latest 13F`, table([['Fund'], ['% of fund', 1], ['Value', 1], ['Shares', 1, 1], [`Since ${P}`]],
-        s.holders.slice(0, STOCK_ROWS).map(h => `<tr><th><a class="hf-name" href="${fundHref(h.fund)}">${esc(h.fund.name)}</a>${h.fund.concentrated || !h.fund.current ? `<span class="hf-subtext">${[h.fund.concentrated && 'concentrated', !h.fund.current && `${quarterLabel(h.fund.period)} report`].filter(Boolean).join(' · ')}</span>` : ''}</th><td class="hf-numeric">${pct(h.weight, 2)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td>${change(h)}</td></tr>`), 25))}
+        s.holders.slice(0, STOCK_ROWS).map(h => `<tr><th scope="row"><a class="hf-name" href="${fundHref(h.fund)}">${esc(h.fund.name)}</a>${h.fund.concentrated || !h.fund.current ? `<span class="hf-subtext">${[h.fund.concentrated && 'concentrated', !h.fund.current && `${quarterLabel(h.fund.period)} report`].filter(Boolean).join(' · ')}</span>` : ''}</th><td class="hf-numeric">${pct(h.weight, 2)}</td><td class="hf-numeric">${money(h.value)}</td><td class="hf-numeric hf-optional">${int(h.shares)}</td><td>${change(h)}</td></tr>`), 25))}
       ${holders > STOCK_ROWS ? `<p class="hf-caption">Showing the ${STOCK_ROWS} largest of ${int(holders)} holders.</p>` : ''}
       <p class="hf-caption">Shares held outright only. Calls and puts on this ETF are listed on each fund's page.</p>` }));
   }
@@ -259,12 +258,12 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     ${head(`Sectors · ${Q}`, 'Sectors', date(period), `${int(concentratedWithPrior.length)} concentrated funds that filed both quarters${soFar}`)}
     ${section('All sectors', `Share of concentrated funds' stock money, against ${P}`, sectorTable)}` }));
   for (const s of sectorRows) {
-    write(`sectors/${s.key}/index.html`, layout({ title: `${s.name}: what concentrated funds hold, ${Q}`, path: `/sectors/${s.key}/`, current: '/sectors/', description: `${s.name} stocks held by concentrated funds in ${Q}.`, body: `
+    write(`sectors/${s.key}/index.html`, layout({ title: `${s.name}: what concentrated funds hold, ${Q}`, path: `/sectors/${s.key}/`, current: '/sectors/', crumb: s.name, description: `${s.name} stocks held by concentrated funds in ${Q}.`, body: `
       <a class="hf-back" href="/sectors/">← Sectors</a>
       ${head(`Sector · ${Q}`, s.name, date(period), '', 'hf-detailhead')}
       ${stats([['Share of their stock money', `${pct(s.share)} <small>${shift(s.share - s.was, 1, ' pts')} since ${P}</small>`], ['Positions opened', int(s.opened)], ['Sold out', int(s.soldOut)]])}
       ${section(`The ${SECTOR_ROWS} most held`, 'By concentrated funds holding', table([['Stock'], ['Concentrated funds', 1], ['Opened', 1], ['Sold out', 1], ['All filers', 1, 1]],
-        s.stocks.slice(0, SECTOR_ROWS).map(x => `<tr${tv(x)}><th>${stockLink(x)}</th><td class="hf-numeric">${int(x.concentratedHolders)}</td><td class="hf-numeric">${int(x.opened)}</td><td class="hf-numeric">${int(x.soldOut)}</td><td class="hf-numeric hf-optional">${int(x.holders.length)}</td></tr>`), 25))}` }));
+        s.stocks.slice(0, SECTOR_ROWS).map(x => `<tr${tv(x)}><th scope="row">${stockLink(x)}</th><td class="hf-numeric">${int(x.concentratedHolders)}</td><td class="hf-numeric">${int(x.opened)}</td><td class="hf-numeric">${int(x.soldOut)}</td><td class="hf-numeric hf-optional">${int(x.holders.length)}</td></tr>`), 25))}` }));
   }
 
   // Rankings: concentrated funds by what their reported holdings earned over the last four quarters.
@@ -282,13 +281,13 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     const name = page ? `<a class="hf-position" href="${pageHref(page)}">${esc(x.label)}</a>` : `<span class="hf-position">${esc(x.label)}</span>`;
     return `${tag}${name}`;
   };
-  const rankRow = (f, n) => `<tr><td class="hf-numeric hf-muted">${n + 1}</td><th><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a></th>
+  const rankRow = (f, n) => `<tr><td class="hf-numeric hf-muted">${n + 1}</td><th scope="row"><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a></th>
     <td class="hf-numeric">${tone(f.yearReturn)}</td><td class="hf-optional">${topContributor(f)}</td></tr>`;
   // Skill: concentrated funds by their shrunk excess return, at least four quarters measured.
   const skilled = funds.filter(f => f.concentrated && f.skill?.shrunk != null).sort((a, b) => b.skill.shrunk - a.skill.shrunk);
   const perYear = v => tone(4 * v);
   const skillColumns = [['#', 1], ['Fund'], ['Skill, per year', 1], ['Biggest contributor, 12 months', 0, 1]];
-  const skillRow = (f, n) => `<tr><td class="hf-numeric hf-muted">${n + 1}</td><th><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a></th>
+  const skillRow = (f, n) => `<tr><td class="hf-numeric hf-muted">${n + 1}</td><th scope="row"><a class="hf-name" href="${fundHref(f)}">${esc(f.name)}</a></th>
     <td class="hf-numeric">${perYear(f.skill.shrunk)}</td><td class="hf-optional">${topContributor(f)}</td></tr>`;
   const rankColumns = [['#', 1], ['Fund'], ['12 months', 1], ['Biggest contributor', 0, 1]];
   write('rankings/index.html', layout({ title: 'Fund rankings', path: '/rankings/', current: '/rankings/', description: `Concentrated funds ranked by what their reported holdings earned over the last 12 months, against the S&P 500.`, body: `
@@ -324,7 +323,7 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       puts.length && `Holds puts on ${money(puts.reduce((n, o) => n + o.value, 0))} of stock: ${list(puts.slice(0, 4).map(optName))}.`,
       f.yearReturn != null && `Its reported holdings returned ${signed(f.yearReturn)}% over the last four quarters.`,
     ].filter(Boolean);
-    const flat = table([['Stock'], ['% of fund', 1], ['Value', 1], [`Since ${FP}`]], f.holdings.slice(0, FUND_ROWS).map(h => `<tr${tv(stockOf.get(h.i))}><th>${stockCell(h.i, false)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td>${change(h)}</td></tr>`), 25);
+    const flat = table([['Stock'], ['% of fund', 1], ['Value', 1], [`Since ${FP}`]], f.holdings.slice(0, FUND_ROWS).map(h => `<tr${tv(stockOf.get(h.i))}><th scope="row">${stockCell(h.i, false)}</th><td class="hf-numeric">${pct(h.weight)}</td><td class="hf-numeric">${money(h.value)}</td><td>${change(h)}</td></tr>`), 25);
     write('leopold/index.html', layout({ title: `What Leopold Aschenbrenner's fund holds, ${FQ}`, path: '/leopold/', current: '/funds/', description: `Situational Awareness LP, Leopold Aschenbrenner's fund: its ${FQ} 13F in plain words, with holdings, options and what it sold.`, body: `
       ${head('Leopold Aschenbrenner · Situational Awareness LP', "What Leopold's fund holds", date(f.period), `${FQ} 13F, filed ${date(f.report.filedAt)} · <a class="hf-inline-link" href="${secFiling(f.report)}" rel="noreferrer">SEC filing ↗</a>`)}
       ${stats([[`Reported value, ${shortDate(f.period)}`, money(f.total) + (f.priorTotal ? ` <small>${shift(f.total / f.priorTotal - 1, 0)} vs ${quarterLabel(priorQuarter(f.period))}</small>` : '')], ['Positions', int(f.holdings.length)], ['Opened · sold out', f.hasPrior ? `${int(opened.length)} · ${int(f.sold.length)}` : '—'], ...(f.options.length ? [['Stock under options', money(optionsTotal(f))]] : [])])}
@@ -333,11 +332,11 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
       ${optionsSection(f)}
       ${stakesSection(f, f.stakes, label)}
       ${raisedSection(leopold?.raised)}
-      ${f.sold.length ? section('Sold out', `Held at ${date(priorQuarter(f.period))}, gone at ${date(f.period)}`, table([['Stock'], [`% of fund in ${FP}`, 1], [`Value in ${FP}`, 1]], f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th>${stockCell(s.i, false)}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10), 'sold') : ''}
+      ${f.sold.length ? section('Sold out', `Held at ${date(priorQuarter(f.period))}, gone at ${date(f.period)}`, table([['Stock'], [`% of fund in ${FP}`, 1], [`Value in ${FP}`, 1]], f.sold.slice(0, SOLD_ROWS).map(s => `<tr${tv(stockOf.get(s.i))}><th scope="row">${stockCell(s.i, false)}</th><td class="hf-numeric">${pct(s.weight)}</td><td class="hf-numeric">${money(s.value)}</td></tr>`), 10), 'sold') : ''}
       ${historySection(f.history, [['Reported value', h => money(h.value), h => h.value], ['Positions', h => int(h.positions)], ['Return from holdings', h => h.ret == null ? '—' : tone(h.ret)]])}
       <p class="hf-caption">A 13F shows a fund's US-listed share and option positions at a quarter end, filed up to 45 days later. It leaves out shorts and options the fund sold. This page rebuilds every day, so a new filing shows up the next morning. <a class="hf-inline-link" href="${fundHref(f)}">Full fund page</a>.</p>` }));
   }
-  write('404.html', layout({ title: 'Not found', path: '/404.html', current: '', description: 'Page not found.', body: `${head('404', 'Not found', '', 'Search for a fund or stock above, or go to <a class="hf-inline-link" href="/">Discover</a>.')}` }));
+  write('404.html', layout({ title: 'Not found', path: '/404.html', current: '', noindex: true, description: 'Page not found.', body: `${head('404', 'Not found', '', 'Search for a fund or stock above, or go to <a class="hf-inline-link" href="/">Discover</a>.')}` }));
 
   // Search, sitemap, assets
   const index = [
@@ -346,8 +345,10 @@ export function renderSite({ out, period, prior, partial, priorFilers, funds, st
     ...etfs.map(s => [s.security.label, `${BASE}/etfs/${s.slug}/`, 'e', s.security.ticker, Math.round(s.value / 1e6)]),
   ];
   write('search.json', JSON.stringify(index));
-  const urls = ['/', '/funds/', '/stocks/', '/etfs/', '/sectors/', '/leopold/', '/rankings/', ...sectorRows.map(s => `/sectors/${s.key}/`), ...funds.map(fundHref), ...stocks.map(s => `/stocks/${s.slug}/`), ...etfs.map(s => `/etfs/${s.slug}/`)];
-  write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+  // lastmod: a fund's page changes when it files; the lists and the stock pages change with the newest filing.
+  const newest = filed.at(-1) ?? builtAt.slice(0, 10);
+  const urls = [...['/', '/funds/', '/stocks/', '/etfs/', '/sectors/', '/leopold/', '/rankings/', ...sectorRows.map(s => `/sectors/${s.key}/`)].map(u => [u, newest]), ...funds.map(f => [fundHref(f), f.report.filedAt]), ...stocks.map(s => [`/stocks/${s.slug}/`, newest]), ...etfs.map(s => [`/etfs/${s.slug}/`, newest])];
+  write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, day]) => `<url><loc>${SITE}${u}</loc><lastmod>${day}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
   mkdirSync(path.join(out, 'assets'), { recursive: true });
   const site = path.join(root, '..', 'site');
@@ -371,7 +372,7 @@ function stakesSection(f, stakes, label) {
   const gaps = stakes.filter(s => s.i != null && s.shares && s.asOf === f.period && s.shares > 1.05 * (held.get(s.i) ?? 0));
   const notes = gaps.map(s => `<li>The fund's ${esc(s.form)} on ${name(s)} counts ${int(s.shares)} shares on ${date(s.asOf)}, but its 13F for the same day lists ${held.get(s.i) ? `only ${int(held.get(s.i))}, counting calls` : 'none'}. The two filings don't match, so the 13F may be leaving part of the position out.</li>`);
   const stake = s => s.percent == null ? '—' : !s.shares && !s.percent ? '<span class="hf-muted">Sold out</span>' : `${pct(s.percent)}${s.percent < 0.05 ? ' <small class="hf-muted">under 5%, last report</small>' : ''}`;
-  const rows = stakes.map(s => `<tr><th>${name(s)}</th><td class="hf-numeric">${stake(s)}</td><td class="hf-numeric">${s.shares == null ? '—' : int(s.shares)}</td><td>${date(s.asOf)}</td><td><a class="hf-inline-link" href="${s.url}" rel="noreferrer">${esc(s.form)} ↗</a></td></tr>`);
+  const rows = stakes.map(s => `<tr><th scope="row">${name(s)}</th><td class="hf-numeric">${stake(s)}</td><td class="hf-numeric">${s.shares == null ? '—' : int(s.shares)}</td><td>${date(s.asOf)}</td><td><a class="hf-inline-link" href="${s.url}" rel="noreferrer">${esc(s.form)} ↗</a></td></tr>`);
   return `<section id="stakes"><div class="hf-tabletop"><h2>Big stakes in companies</h2><span>From 13D and 13G filings, beyond the 13F</span></div>${notes.length ? `<ul class="hn-brief">${notes.join('')}</ul>` : ''}${table([['Company'], ['Stake', 1], ['Shares', 1], ['As of'], ['Filing']], rows, 10)}
     <p class="hf-caption">A fund files a Schedule 13D or 13G when it owns more than 5% of a company's shares, often weeks before its next 13F, and amends it as the stake changes. These count shares it could get within 60 days, such as through warrants or calls, so they can run higher than a 13F, and they include companies listed outside the US. Shown here: the latest filing per company from the last two years.</p></section>`;
 }
@@ -379,7 +380,7 @@ function stakesSection(f, stakes, label) {
 /** Each fund's Form D money raised (Leopold's page). */
 function raisedSection(raised) {
   if (!raised?.length) return '';
-  const rows = raised.map(r => `<tr><th>${esc(r.name)}</th><td class="hf-numeric">${money(r.raised)}</td><td class="hf-numeric">${r.investors == null ? '—' : int(r.investors)}</td><td><a class="hf-inline-link" href="${r.url}" rel="noreferrer">Form D, ${date(r.filed)} ↗</a></td></tr>`);
+  const rows = raised.map(r => `<tr><th scope="row">${esc(r.name)}</th><td class="hf-numeric">${money(r.raised)}</td><td class="hf-numeric">${r.investors == null ? '—' : int(r.investors)}</td><td><a class="hf-inline-link" href="${r.url}" rel="noreferrer">Form D, ${date(r.filed)} ↗</a></td></tr>`);
   return `<section id="raised"><div class="hf-tabletop"><h2>Money raised from investors</h2><span>From Form D filings, one per fund</span></div>${table([['Fund'], ['Raised since launch', 1], ['Investors', 1], ['Filing']], rows)}
     <p class="hf-caption">A Form D adds up the money investors have put into a private fund since it opened, not what the fund is worth today, and an offshore fund can feed money into the main one, so the two shouldn't be added. The adviser's registration, with its assets under management and owners, is on its <a class="hf-inline-link" href="https://adviserinfo.sec.gov/firm/summary/333011" rel="noreferrer">Form ADV ↗</a>.</p></section>`;
 }
@@ -389,14 +390,14 @@ function raisedSection(raised) {
  * first column with a bar draws one beside its number, scaled to the largest quarter. A quarter still being
  * filed is marked "so far".
  */
-function historySection(history, columns, partialPeriod = null) {
+function historySection(history, columns, partialPeriod = null, empty = 'Not filed') {
   if (history.filter(([, h]) => h).length < 2) return '';
   const [barLabel, , barOf] = columns.find(c => c[2]) ?? [];
   const most = Math.max(...history.map(([, h]) => (h && barOf ? barOf(h) : 0)));
   const rows = history.map(([q, h]) => {
     const label = `${quarterLabel(q)}${q === partialPeriod ? ' <span class="hf-muted">so far</span>' : ''}`;
-    if (!h) return `<tr><th>${label}</th><td class="hf-muted" colspan="${columns.length}">Not filed</td></tr>`;
-    return `<tr><th>${label}</th>${columns.map(([, cell, bar]) => `<td class="hf-numeric">${bar && most ? `<span class="hn-bar" style="width:${Math.max(2, Math.round(60 * bar(h) / most))}px" aria-hidden="true"></span>` : ''}${cell(h)}</td>`).join('')}</tr>`;
+    if (!h) return `<tr><th scope="row">${label}</th><td class="hf-muted" colspan="${columns.length}">${empty}</td></tr>`;
+    return `<tr><th scope="row">${label}</th>${columns.map(([, cell, bar]) => `<td class="hf-numeric">${bar && most ? `<span class="hn-bar" style="width:${Math.max(2, Math.round(60 * bar(h) / most))}px" aria-hidden="true"></span>` : ''}${cell(h)}</td>`).join('')}</tr>`;
   });
   return section('Last four quarters', barLabel ? `Bars show ${barLabel.toLowerCase()}` : '', table([['Quarter'], ...columns.map(([label]) => [label, 1])], rows), 'history');
 }
@@ -438,23 +439,26 @@ function table(columns, rows, show = 0) {
   if (!rows.length) return '<div class="hf-empty">Nothing this quarter.</div>';
   const clip = show && rows.length > show + 3;
   const body = clip ? rows.map((row, n) => n < show ? row : row.replace(/^<tr/, '<tr class="hn-x"')) : rows;
-  const html = `<div class="hf-tablewrap"><table class="hf-table"><thead><tr>${columns.map(([label, numeric, optional]) => `<th${numeric || optional ? ` class="${[numeric && 'hf-numeric', optional && 'hf-optional'].filter(Boolean).join(' ')}"` : ''}>${esc(label)}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table></div>`;
+  const html = `<div class="hf-tablewrap"><table class="hf-table"><thead><tr>${columns.map(([label, numeric, optional]) => `<th scope="col"${numeric || optional ? ` class="${[numeric && 'hf-numeric', optional && 'hf-optional'].filter(Boolean).join(' ')}"` : ''}>${esc(label)}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table></div>`;
   return clip ? `<div class="hn-clip">${html}<button type="button" class="hn-more">Show ${int(rows.length - show)} more</button></div>` : html;
 }
 
 const NAV = [['/', 'Discover'], ['/funds/', 'Funds'], ['/stocks/', 'Stocks'], ['/etfs/', 'ETFs'], ['/sectors/', 'Sectors']];
-// One colour per popular-fund card, for its monogram and its largest-position bar.
-const HUES = ['#00a35c', '#5b4cf0', '#ff7a1a', '#0ea5e9', '#e11d74', '#d4a106'];
+// One colour per popular-fund card, for its monogram and its largest-position bar, each dark enough for white initials.
+const HUES = ['#008751', '#5b4cf0', '#bd530a', '#0b7db5', '#d11a6a', '#8f6b00'];
 // The funds on Discover's Popular funds row, with the person readers know them by. Missing slugs are skipped.
 const POPULAR = [['situational-awareness', 'Leopold Aschenbrenner'], ['thiel-macro', 'Peter Thiel'], ['pershing-square', 'Bill Ackman'], ['berkshire-hathaway', 'Greg Abel'], ['duquesne-family-office', 'Stanley Druckenmiller'], ['appaloosa', 'David Tepper']];
-function layout({ title, description, path: pagePath, current, body }) {
+function layout({ title, description, path: pagePath, current, body, noindex = false, crumb = null }) {
+  // Breadcrumbs for search engines on pages under a list: Funds › Berkshire Hathaway Inc.
+  const section = crumb && NAV.find(([href]) => href === current);
+  const crumbs = section ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [[section[1], section[0]], [crumb, pagePath]].map(([name, href], n) => ({ '@type': 'ListItem', position: n + 1, name, item: `${SITE}${href}` })) }).replace(/</g, '\\u003c')}</script>` : '';
   const nav = NAV.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   const full = `${title} · Heavy Numbers`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(description)}"><link rel="canonical" href="${SITE}${pagePath}">
-<meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/icon-512.png"><meta name="twitter:card" content="summary">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/assets/site.css"><meta name="hn-base" content="/"><script src="/assets/search.js" defer></script><script src="/assets/price.js" defer></script><script src="/assets/holdings.js" defer></script><script src="/assets/sort.js" defer></script><noscript><style>.hn-x{display:table-row}.hn-more{display:none}</style></noscript></head>
+<meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/icon-512.png"><meta property="og:url" content="${SITE}${pagePath}"><meta property="og:type" content="website"><meta property="og:site_name" content="Heavy Numbers"><meta name="twitter:card" content="summary"><meta name="theme-color" content="#ffffff">${noindex ? '<meta name="robots" content="noindex">' : ''}
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400..800&amp;display=swap">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/assets/site.css"><meta name="hn-base" content="/"><script src="/assets/search.js" defer></script><script src="/assets/price.js" defer></script><script src="/assets/holdings.js" defer></script><script src="/assets/sort.js" defer></script><noscript><style>.hn-x{display:table-row}.hn-more{display:none}</style></noscript>${crumbs}</head>
 <body><div class="hf-app"><header class="hf-header"><a href="/" class="hf-brand" aria-label="Heavy Numbers home"><svg class="hf-mark" viewBox="0 0 160 110" aria-hidden="true"><path d="M0 0H30V43H65V0H100L130 55V0H160V110H125L95 55V110H65V67H30V110H0Z"/></svg><span class="hf-word">Heavy Numbers</span></a>
 <div class="hs-search"><input type="search" placeholder="Search funds and stocks" aria-label="Search funds and stocks" autocomplete="off"><div class="hs-results" role="listbox" hidden></div></div>
 <nav class="hf-desktop-nav" aria-label="Main navigation">${nav}</nav>
