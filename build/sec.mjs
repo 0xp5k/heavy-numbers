@@ -46,10 +46,14 @@ export async function listDataSets() {
   return sets;
 }
 
-/** A text document from SEC, or null when SEC has none (404). */
-export async function secText(url) {
+/** A text document from SEC, or null when SEC has none (404). With `timeout` (ms), gives up on a stalled download. */
+export async function secText(url, timeout = 0) {
   const response = await secFetch(url);
-  return response.ok ? response.text() : null;
+  if (!response.ok) return null;
+  if (!timeout) return response.text();
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`SEC timed out for ${url}`)), timeout); });
+  return Promise.race([response.text(), late]).finally(() => clearTimeout(timer));
 }
 
 /** The folder holding a data set's files: the unzip target, or the one folder inside it (older zips nest one). */

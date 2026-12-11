@@ -367,21 +367,43 @@ const luck = shrinkSkill(pool);
 for (const fund of funds) fund.skill = skills.get(fund.cik) ?? null;
 log(`skill: ${pool.length} concentrated funds measured, ${luck.significant} beat their benchmark at t ≥ 2`);
 
-// Filings beyond the 13F for the popular funds: each one's latest 13D/13G per company over the last two years, from
-// the 13F filer's CIK and any other CIK its manager files them under; Leopold's page also gets its funds' Form D raises.
+// Filings beyond the 13F for the popular funds: their 13D/13G filings of the last two years, grouped by company,
+// from the 13F filer's CIK and any other CIK its manager files them under. A stake is the company's latest filing,
+// with every filing on it as its history; Leopold's page also gets its funds' Form D raises.
 const STAKE_FILERS = { 'situational-awareness': [], 'thiel-macro': [], 'pershing-square': ['0001336528'], 'berkshire-hathaway': [], 'duquesne-family-office': [], 'appaloosa': [] };
 const stakesSince = new Date(Date.now() - 730 * 864e5).toISOString().slice(0, 10);
+const newestFirst = (a, b) => b.asOf.localeCompare(a.asOf) || b.filed.localeCompare(a.filed);
 for (const fund of funds) {
   if (!(fund.slug in STAKE_FILERS)) continue;
   try {
-    const latest = new Map();
+    const byCompany = new Map(), seen = new Set();
     for (const cik of [fund.cik, ...STAKE_FILERS[fund.slug]]) for (const s of await stakeFilings(cik, stakesSince)) {
-      if (/^0+$/.test(s.cusip)) continue; // an unlisted vehicle of the manager's own, not a company stake
-      const key = s.cusip || s.issuer;
-      if (!latest.has(key) || latest.get(key).asOf < s.asOf) latest.set(key, { ...s, i: securityOf.get(s.cusip) ?? null });
+      if (/^0+$/.test(s.cusip) || seen.has(s.accession)) continue; // an unlisted vehicle of the manager's own, or a filing already read under another CIK
+      seen.add(s.accession);
+      const i = securityOf.get(s.cusip) ?? null, price = i == null ? null : prices.get(period)?.get(i);
+      // A cost or a trade price far from the share's price was read wrong, or is for something other than these
+      // shares. A cost needs one such check to pass: against the 13F price or against the filing's own trades.
+      const near = (a, b) => a > b / 8 && a < b * 8, each = s.cost && s.cost.dollars / s.cost.shares;
+      if (s.trades && price && !s.trades.rows.every(t => near(t.price, price))) s.trades = null;
+      const traded = s.trades?.rows.map(t => t.price).sort((a, b) => a - b)[s.trades.rows.length >> 1];
+      if (s.cost && !((price || traded) && (!price || near(each, price)) && (!traded || near(each, traded)))) s.cost = null;
+      const key = s.cusip || s.company; // one row per share class
+      byCompany.set(key, [...(byCompany.get(key) ?? []), { ...s, i }]);
     }
-    fund.stakes = [...latest.values()].sort((a, b) => b.asOf.localeCompare(a.asOf));
-    log(`${fund.slug}: ${fund.stakes.length} 13D/13G stakes`);
+    for (const filings of byCompany.values()) {
+      filings.sort(newestFirst);
+      // An amendment's cost should move by what its listed trades cost. When it doesn't, the cost and the share
+      // count are for different days or the trades overlap an earlier filing's, so the cost per share can't be trusted.
+      for (const f of filings) f.stated = f.cost;
+      filings.forEach((f, n) => {
+        const before = filings.slice(n + 1).find(o => /13D/.test(o.form));
+        if (!f.cost || !f.trades || !before?.stated) return;
+        const net = f.trades.rows.reduce((sum, t) => sum + t.shares * t.price, 0), moved = f.stated.dollars - before.stated.dollars;
+        if (Math.abs(moved - net) > 0.05 * Math.max(Math.abs(net), Math.abs(moved))) f.cost = null;
+      });
+    }
+    fund.stakes = [...byCompany.values()].map(filings => ({ ...filings[0], history: filings })).sort(newestFirst);
+    log(`${fund.slug}: ${fund.stakes.length} 13D/13G stakes, ${fund.stakes.flatMap(s => s.history).filter(f => f.cost).length} with a stated cost, ${fund.stakes.flatMap(s => s.history).filter(f => f.trades).length} with trades`);
   } catch (error) { log(`${fund.slug} 13D/13G skipped:`, error.message); }
 }
 let leopold = null;
