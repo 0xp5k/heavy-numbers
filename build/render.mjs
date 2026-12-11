@@ -372,9 +372,28 @@ function stakesSection(f, stakes, label) {
   const gaps = stakes.filter(s => s.i != null && s.shares && s.asOf === f.period && s.shares > 1.05 * (held.get(s.i) ?? 0));
   const notes = gaps.map(s => `<li>The fund's ${esc(s.form)} on ${name(s)} counts ${int(s.shares)} shares on ${date(s.asOf)}, but its 13F for the same day lists ${held.get(s.i) ? `only ${int(held.get(s.i))}, counting calls` : 'none'}. The two filings don't match, so the 13F may be leaving part of the position out.</li>`);
   const stake = s => s.percent == null ? '—' : !s.shares && !s.percent ? '<span class="hf-muted">Sold out</span>' : `${pct(s.percent)}${s.percent < 0.05 ? ' <small class="hf-muted">under 5%, last report</small>' : ''}`;
-  const rows = stakes.map(s => `<tr><th scope="row">${name(s)}</th><td class="hf-numeric">${stake(s)}</td><td class="hf-numeric">${s.shares == null ? '—' : int(s.shares)}</td><td>${date(s.asOf)}</td><td><a class="hf-inline-link" href="${s.url}" rel="noreferrer">${esc(s.form)} ↗</a></td></tr>`);
-  return `<section id="stakes"><div class="hf-tabletop"><h2>Big stakes in companies</h2><span>From 13D and 13G filings, beyond the 13F</span></div>${notes.length ? `<ul class="hn-brief">${notes.join('')}</ul>` : ''}${table([['Company'], ['Stake', 1], ['Shares', 1], ['As of'], ['Filing']], rows, 10)}
-    <p class="hf-caption">A fund files a Schedule 13D or 13G when it owns more than 5% of a company's shares, often weeks before its next 13F, and amends it as the stake changes. These count shares it could get within 60 days, such as through warrants or calls, so they can run higher than a 13F, and they include companies listed outside the US. Shown here: the latest filing per company from the last two years.</p></section>`;
+  const each = v => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const cost = s => s.cost ? `${s.cost.approx ? 'about ' : ''}${each(s.cost.dollars / s.cost.shares)} a share <small class="hf-muted">${money(s.cost.dollars)} in all</small>` : '—';
+  // One side of a filing's trades: the shares and the average price, weighted by size.
+  const side = (rows, word) => rows.length ? `${word} ${int(rows.reduce((n, r) => n + Math.abs(r.shares), 0))} at ${each(rows.reduce((n, r) => n + Math.abs(r.shares) * r.price, 0) / rows.reduce((n, r) => n + Math.abs(r.shares), 0))}` : '';
+  const trades = s => {
+    if (!s.trades) return '—';
+    const days = s.trades.rows.map(r => r.date).sort(), from = days[0], to = days.at(-1);
+    const sides = [side(s.trades.rows.filter(r => r.shares > 0), 'Bought'), side(s.trades.rows.filter(r => r.shares < 0), 'Sold')].filter(Boolean).join(', ').replace(', Sold', ', sold');
+    return `${sides} <small class="hf-muted">${from === to ? date(from) : `${from.slice(0, 4) === to.slice(0, 4) ? shortDate(from) : date(from)} to ${date(to)}`}${s.trades.left ? ` · ${int(s.trades.left)} other ${s.trades.left === 1 ? 'entry' : 'entries'} left out` : ''}</small>`;
+  };
+  const filing = s => `<a class="hf-inline-link" href="${s.url}" rel="noreferrer">${esc(s.form)} ↗</a>`;
+  const paid = stakes.some(s => s.cost);
+  const rows = stakes.map(s => `<tr><th scope="row">${name(s)}</th><td class="hf-numeric">${stake(s)}</td><td class="hf-numeric">${s.shares == null ? '—' : int(s.shares)}</td>${paid ? `<td>${cost(s)}</td>` : ''}<td>${date(s.asOf)}</td><td>${filing(s)}</td></tr>`);
+  // Every filing behind those stakes, when there is more to show than the latest: how each stake changed, what a
+  // 13D said the shares cost, and the trades it listed.
+  const past = stakes.flatMap(s => s.history ?? []);
+  const more = past.length > stakes.length || past.some(h => h.cost || h.trades);
+  const pastRows = past.map(h => `<tr><th scope="row">${name(h)}</th><td>${date(h.asOf)}</td><td class="hf-numeric">${stake(h)}</td><td class="hf-numeric">${h.shares == null ? '—' : int(h.shares)}</td><td>${cost(h)}</td><td>${trades(h)}</td><td>${filing(h)}</td></tr>`);
+  return `<section id="stakes"><div class="hf-tabletop"><h2>Big stakes in companies</h2><span>From 13D and 13G filings, beyond the 13F</span></div>${notes.length ? `<ul class="hn-brief">${notes.join('')}</ul>` : ''}${table([['Company'], ['Stake', 1], ['Shares', 1], ...(paid ? [['Cost it stated']] : []), ['As of'], ['Filing']], rows, 10)}
+    <p class="hf-caption">A fund files a Schedule 13D or 13G when it owns more than 5% of a company's shares, often weeks before its next 13F, and amends it as the stake changes. These count shares it could get within 60 days, such as through warrants or calls, so they can run higher than a 13F, and they include companies listed outside the US. Shown here: the latest filing per company from the last two years.</p></section>
+    ${more ? `<section id="stake-history"><div class="hf-tabletop"><h2>How those stakes changed</h2><span>Every 13D and 13G of the last two years</span></div>${table([['Company'], ['As of'], ['Stake', 1], ['Shares', 1], ['Cost it stated'], ['Trades it listed'], ['Filing']], pastRows, 10)}
+    <p class="hf-caption">A Schedule 13D is the one filing where a fund states what it paid. The cost is the amount the filing says its shares cost, divided by the shares that amount covers; it can leave out commissions, and nothing updates it for later trades. The trades are the share purchases and sales the filing lists, usually for the 60 days before it or since the fund's last filing, with the average price for each side, so they don't cover the whole time between filings. They include deals made directly with the company; swaps, forwards, options and transfers between a manager's own funds are left out. A cost or a list of trades is left out when the filing doesn't state it plainly or its numbers don't check against each other, and a 13G asks for neither.</p></section>` : ''}`;
 }
 
 /** Each fund's Form D money raised (Leopold's page). */
